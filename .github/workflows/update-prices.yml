@@ -6,6 +6,11 @@ on:
     - cron: "37 22 * * 1-5"
     - cron: "37 0 * * 2-6"
   workflow_dispatch: {}   # Actions 탭에서 수동 실행 가능
+  push:                   # 갱신 코드가 바뀌면 바로 한 번 실행해 확인
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - ".github/workflows/update-prices.yml"
 
 permissions:
   contents: write

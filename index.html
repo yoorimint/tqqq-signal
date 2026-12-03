@@ -44,6 +44,8 @@ h2 { margin: 0 0 10px; font-size: 16px; color: var(--muted); font-weight: 700; }
 
 /* ② 오늘 할 일 */
 .todo { font-size: 20px; font-weight: 800; margin: 0; }
+.stale { margin: 0 0 12px; padding: 14px 16px; border-radius: 12px; background: color-mix(in srgb, var(--buy) 14%, var(--card)); color: var(--buy); font-size: 17px; font-weight: 800; line-height: 1.45; }
+.stale[hidden] { display: none; }
 .todo.act { color: var(--buy); }
 
 /* ③ 거리 막대 */
@@ -101,6 +103,7 @@ ol { margin: 12px 0 0; padding-left: 20px; font-size: 15px; display: flex; flex-
 <main>
   <p class="muted num" id="asof">불러오는 중…</p>
   <p id="error" hidden></p>
+  <p class="stale" id="stale" hidden></p>
 
   <section class="card signal" id="signal" style="--state: var(--wait)">
     <div class="lamp" aria-hidden="true"></div>
@@ -225,6 +228,10 @@ const IRP = {
 };
 const IRP_NAMES = { sox: '필반', gold: 'SOL 국제금', mix: 'ACE 미국나스닥100미국채혼합50액티브', bill: 'TIGER 미국초단기국채', other: '삼하채권 등 기타' };
 const STORE_KEY = 'tqqq-signal-account-v1';
+/* 가격 갱신 멈춤: 마지막 종가 다음 날부터 오늘(UTC) 전날까지 빠진 평일이 이만큼이면 신호로 매매하지 않게 막는다.
+   scripts/update_prices.py 의 STALE_WEEKDAYS 와 같은 값. */
+const STALE_WEEKDAYS = 2;
+const stale = { main: null, sox: null };   // 멈춘 묶음이면 마지막 날짜
 /* 아이 계좌(QLD 적립). 기준은 QQQ 종가. */
 const KIDS = { maDays: 120, daily: { above: 2500, below: 5000 }, highDays: 252, dip: 0.2, extra: 100000, key: 'tqqq-signal-kids-v1' };
 
@@ -316,6 +323,10 @@ function render(data) {
   const ptq = data.TQQQ.at(-1)[1], psg = data.SGOV.at(-1)[1];
 
   $('asof').textContent = `미국장 ${dates[i]} 종가 기준`;
+  const today = new Date().toISOString().slice(0, 10);
+  stale.main = isStale(dates[i], today) ? dates[i] : null;
+  const soxLast = data.sox?.prices?.at(-1)?.[0];
+  stale.sox = data.sox?.prices?.length && isStale(soxLast, today) ? soxLast : null;
 
   const d = describe(w);
   $('signal').style.setProperty('--state', d.color);
@@ -351,6 +362,7 @@ function render(data) {
   renderChart(dates, closes, sig);
   renderSox(data.sox);
   renderKids(dates, closes);
+  applyStale();
   renderIrp();
   $('source').textContent = `가격 출처: ${data.source}. 매일 아침 GitHub Actions가 자동 갱신.`;
 }
@@ -419,6 +431,7 @@ function renderPlan() {
     }
   }
   $('done').hidden = empty || !orders.length;
+  if (stale.main) applyStale();
   const hasSell = orders.some((o) => o.cls === 'sell');
   $('order-note').textContent = !orders.length ? '' :
     `${hasSell ? '파는 것부터 하세요. ' : ''}매매 후 '이대로 매매 완료'를 누르면 계좌가 저장됩니다. 실제 체결 수량이 다르면 아래 숫자를 고쳐 주세요.`;
@@ -437,6 +450,31 @@ function markDone() {
   account.cash = Math.round(pending.cash * 100) / 100; account.applied = current.w;
   $('h-tqqq').value = account.tqqq; $('h-sgov').value = account.sgov; $('h-cash').value = account.cash;
   saveAccount(); renderPlan();
+}
+
+/** last 다음 날부터 today 전날까지의 평일 수 ('YYYY-MM-DD') */
+function missingWeekdays(last, today) {
+  let n = 0;
+  const d = new Date(`${last}T00:00:00Z`), end = new Date(`${today}T00:00:00Z`);
+  for (d.setUTCDate(d.getUTCDate() + 1); d < end; d.setUTCDate(d.getUTCDate() + 1)) n += d.getUTCDay() % 6 !== 0;
+  return n;
+}
+const isStale = (last, today) => !last || missingWeekdays(last, today) >= STALE_WEEKDAYS;
+
+/** 멈춘 묶음이 있으면 맨 위 경고 + 해당 카드의 할 일을 '매매 보류'로 바꾸고 완료 버튼을 숨긴다 */
+function applyStale() {
+  const msg = [];
+  if (stale.main) msg.push(`QQQ·TQQQ 가격이 ${stale.main} 종가 이후 갱신되지 않았습니다. TQQQ 신호판과 아이 계좌 신호로 매매하지 마세요.`);
+  if (stale.sox) msg.push(`필반(SOXX) 가격이 ${stale.sox} 종가 이후 갱신되지 않았습니다. IRP 신호로 매매하지 마세요.`);
+  $('stale').hidden = !msg.length;
+  $('stale').textContent = msg.length ? `${msg.join(' ')} 보통 다음 자동 갱신(한국 아침 7시 40분·9시 40분)에 복구됩니다.` : '';
+  const hold = (todoId, btnIds) => {
+    $(todoId).textContent = '가격 갱신이 멈춰 매매 보류. 위 안내를 보세요.';
+    $(todoId).classList.add('act');
+    for (const b of btnIds) $(b).hidden = true;
+  };
+  if (stale.main) { hold('todo', ['done']); $('orders').replaceChildren(); hold('kids-todo', ['kids-done']); }
+  if (stale.sox) { hold('sox-todo', []); hold('irp-todo', ['irp-done']); $('irp-orders').replaceChildren(); }
 }
 
 /** 아이 계좌 신호: 120일선 위·아래(매일 적립액), 최근 1년 최고가 대비 낙폭(그 달 추가매수 여부) */
@@ -561,7 +599,7 @@ function renderIrp() {
   const total = IRP.keys.reduce((a, k) => a + irp[k], 0);
   if (!total) {
     todo.textContent = '가진 상품의 평가금액과 현금을 원 단위로 넣으면 무엇을 얼마나 사고팔지 알려드립니다.';
-    todo.classList.remove('act'); $('irp-done').hidden = true; $('irp-note').textContent = ''; irpPending = null; return;
+    todo.classList.remove('act'); $('irp-done').hidden = true; $('irp-note').textContent = ''; irpPending = null; if (stale.sox) applyStale(); return;
   }
   const p = irpPlan(irp, irpSignal);
   if (!p.orders.length) {
@@ -580,6 +618,7 @@ function renderIrp() {
   $('irp-note').textContent = `총 ${won(p.total)} · 목표 필반 ${pct0(p.target.sox)} · 금 ${pct0(p.target.gold)} · 채권혼합 ${pct0(p.target.mix)} · 미국초단기국채 ${pct0(p.target.bill)}` +
     (p.orders.some((o) => o.diff < 0) ? ' · 파는 것부터 하세요. 은행 IRP는 체결이 하루쯤 늦을 수 있습니다.' : '');
   irpPending = p;
+  if (stale.sox) applyStale();
 }
 
 function markIrpDone() {
@@ -633,7 +672,7 @@ for (const k of IRP.keys) {
 $('irp-done').addEventListener('click', markIrpDone);
 loadData().then(render).catch((e) => { $('error').hidden = false; $('error').textContent = `데이터를 불러오지 못했습니다: ${e.message}. 잠시 뒤 새로고침 해 주세요.`; });
 
-window.__signal = { computeSignals, todoText, plan, yearBand, irpPlan, kidsSignal };   // 자동 검증용
+window.__signal = { computeSignals, todoText, plan, yearBand, irpPlan, kidsSignal, missingWeekdays };   // 자동 검증용
 })();
 </script>
 </body>

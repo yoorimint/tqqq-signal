@@ -10,6 +10,7 @@ on:
     branches: [main]
     paths:
       - "scripts/**"
+      - "tests/**"
       - ".github/workflows/update-prices.yml"
 
 permissions:
@@ -32,10 +33,16 @@ jobs:
       - name: 패키지 설치
         run: pip install yfinance==1.8.0 pandas
 
+      - name: 테스트
+        run: python -m unittest discover -s tests
+
       - name: 가격 받기
+        id: fetch
         run: python scripts/update_prices.py
 
+      # 한 묶음이 실패·멈춤이어도 다른 묶음의 새 가격은 저장한다(작업 자체는 실패로 남아 알림이 간다)
       - name: 바뀌었으면 커밋
+        if: always() && steps.fetch.outcome != 'skipped'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

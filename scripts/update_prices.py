@@ -8,16 +8,19 @@
 - 새 날짜가 없으면(휴장·출처 지연) 그 묶음은 그대로 두고 다음 실행이 다시 시도한다.
 - 한 묶음의 두 출처가 모두 실패하면 그 묶음은 기존 값을 유지하고, 다른 묶음은 갱신한 뒤 오류로 끝낸다
   (Actions 실패 알림이 간다).
+- 출처가 오류 없이 옛 날짜만 계속 주면(출처 중단) 평일 STALE_WEEKDAYS일 이상 빠진 시점부터 오류로 끝낸다.
+  페이지(index.html)도 같은 기준으로 '가격 갱신 멈춤' 경고를 띄운다.
 """
 import csv
 import io
 import json
 import sys
 import urllib.request
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "data" / "prices.json"
+STALE_WEEKDAYS = 2   # 마지막 종가 다음 날부터 오늘 전날까지 빠진 평일 수가 이만큼이면 '멈춤'(휴장 하루는 넘어감)
 
 GROUPS = {
     "main": {
@@ -95,6 +98,23 @@ def freshest(name, group):
     return max(candidates, key=lambda c: c[0]) if candidates else None   # 같은 날짜면 먼저 받은 야후
 
 
+def missing_weekdays(last_day, today):
+    """last_day 다음 날부터 today 전날까지의 평일 수 (둘 다 'YYYY-MM-DD' 또는 date)"""
+    d = date.fromisoformat(last_day) if isinstance(last_day, str) else last_day
+    end = date.fromisoformat(today) if isinstance(today, str) else today
+    n, d = 0, d + timedelta(days=1)
+    while d < end:
+        n += d.weekday() < 5
+        d += timedelta(days=1)
+    return n
+
+
+def stale_groups(data, today):
+    """갱신이 멈춘 묶음 이름과 마지막 날짜"""
+    lasts = {"main": (data.get("QQQ") or [[None]])[-1][0], "sox": ((data.get("sox") or {}).get("prices") or [[None]])[-1][0]}
+    return {k: v for k, v in lasts.items() if v is None or missing_weekdays(v, today) >= STALE_WEEKDAYS}
+
+
 def main():
     old = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
     new, failed, changed = dict(old), [], False
@@ -129,8 +149,14 @@ def main():
     if changed:
         OUT.parent.mkdir(parents=True, exist_ok=True)
         OUT.write_text(json.dumps(new, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    problems = []
     if failed:
-        sys.exit(f"출처가 모두 실패한 묶음: {', '.join(failed)} → 그 묶음은 기존 값 유지")
+        problems.append(f"출처가 모두 실패한 묶음: {', '.join(failed)} → 그 묶음은 기존 값 유지")
+    stale = stale_groups(new, datetime.now(timezone.utc).date())
+    if stale:
+        problems.append(f"가격 갱신 멈춤(평일 {STALE_WEEKDAYS}일 이상): {stale}")
+    if problems:
+        sys.exit(" / ".join(problems))
 
 
 if __name__ == "__main__":

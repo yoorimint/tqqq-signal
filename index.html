@@ -157,15 +157,16 @@ ol { margin: 12px 0 0; padding-left: 20px; font-size: 15px; display: flex; flex-
     <div class="acct">
       <label>필반 평가금액<input id="i-sox" type="number" inputmode="numeric" min="0" step="1000" value="0"></label>
       <label>SOL 국제금<input id="i-gold" type="number" inputmode="numeric" min="0" step="1000" value="0"></label>
+      <label>ACE 미국나스닥100미국채혼합50<input id="i-mix" type="number" inputmode="numeric" min="0" step="1000" value="0"></label>
       <label>TIGER 미국초단기국채<input id="i-bill" type="number" inputmode="numeric" min="0" step="1000" value="0"></label>
-      <label>삼하채권 등 기타<input id="i-other" type="number" inputmode="numeric" min="0" step="1000" value="0"></label>
+      <label>삼하채권 등 기타(정리 대상)<input id="i-other" type="number" inputmode="numeric" min="0" step="1000" value="0"></label>
       <label class="wide">현금 · 새로 넣은 돈<input id="i-cash" type="number" inputmode="numeric" min="0" step="1000" value="0"></label>
     </div>
     <p class="todo" id="irp-todo" style="margin-top:12px"></p>
     <ol class="orders num" id="irp-orders"></ol>
     <button class="done" id="irp-done" type="button" hidden>이대로 매매 완료</button>
     <p class="note num" id="irp-note"></p>
-    <p class="note">SOXX(미국 반도체 ETF) 종가 기준. 국내 필반 ETF는 원화·추종 지수 차이로 조금 다르게 움직인다. IRP는 위험자산 70% 한도라 '보유'일 때도 최대 70%. 2002~2026 백테스트: 연복리 14.5%, 최대낙폭 −43% (계속 보유 13.3%, −67%).</p>
+    <p class="note">SOXX(미국 반도체 ETF) 종가 기준. 국내 필반 ETF는 원화·추종 지수 차이로 조금 다르게 움직인다. IRP는 위험자산 70% 한도라 '보유'일 때도 최대 70%. '보유' 때 안전자산 31%는 ACE 나스닥100 채권혼합50(법정 안전자산)이라 위험자산 한도에 안 걸립니다. 2002~2026 백테스트: 연복리 14.5%, 최대낙폭 −43% (계속 보유 13.3%, −67%). 안전자산 칸을 초단기국채→채권혼합으로 바꾸면 2004~ 과거 계산상 약 +2%p(12.2→14.1%, 나스닥50%+미국채50% 근사값, 미래 보장 아님).</p>
   </section>
 
   <section class="card">
@@ -201,13 +202,15 @@ const RULE = { targetVol: 0.6, leverage: 3, volDays: 60, maDays: 200, buffer: 0.
 const SOX_BUFFER = 0.03;   // IRP 필반 연봉 쿠션(백테스트상 3~5%가 고르게 좋았음)
 /* IRP 목표 비중. 위험자산 한도 70%에서 가격 변동으로 매수가 막히지 않게 1%p 여유를 둔다. */
 const IRP = {
-  hold: { sox: 0.69, gold: 0, bill: 0.31 },    // 필반 보유 신호
-  wait: { sox: 0, gold: 0.35, bill: 0.65 },    // 필반 매도(대기) 신호
+  hold: { sox: 0.69, gold: 0, mix: 0.31, bill: 0 },    // 필반 보유: 안전자산 31%는 채권혼합(법정 안전자산)
+  wait: { sox: 0, gold: 0.35, mix: 0, bill: 0.65 },    // 필반 매도(대기): 금 + 초단기국채
+  rest: { hold: 'mix', wait: 'bill' },                  // 비율 계산 후 남는 돈이 들어갈 상품
+  keys: ['sox', 'gold', 'mix', 'bill', 'other', 'cash'],
   minOrder: 10000,                              // 이보다 작은 주문은 생략
   unit: 1000,                                   // 금액은 1,000원 단위로 내림
-  key: 'tqqq-signal-irp-v1',
+  key: 'tqqq-signal-irp-v1',   // 저장 형식은 호환(새 칸 mix는 없으면 0)
 };
-const IRP_NAMES = { sox: '필반', gold: 'SOL 국제금', bill: 'TIGER 미국초단기국채', other: '삼하채권 등 기타' };
+const IRP_NAMES = { sox: '필반', gold: 'SOL 국제금', mix: 'ACE 미국나스닥100미국채혼합50액티브', bill: 'TIGER 미국초단기국채', other: '삼하채권 등 기타' };
 const STORE_KEY = 'tqqq-signal-account-v1';
 
 const $ = (id) => document.getElementById(id);
@@ -459,35 +462,38 @@ function renderSox(sox) {
    - 처음이거나 신호가 바뀌었으면(applied ≠ 지금 신호) 전체 평가액을 목표 비중대로 다시 나눈다.
    - 신호가 그대로면 기존 보유는 두고, '그 밖의 상품'만 정리하고 현금만 목표 비중대로 나눈다.
    - 파는 것 먼저, 사는 것 나중. 금액은 1,000원 단위로 내리고 1만 원 미만 주문은 생략. */
-const irp = { sox: 0, gold: 0, bill: 0, other: 0, cash: 0, applied: null };
+const irp = { sox: 0, gold: 0, mix: 0, bill: 0, other: 0, cash: 0, applied: null };
 let irpSignal = null, irpPending = null;
 const won = (v) => `${Math.round(v).toLocaleString('ko-KR')}원`;
-const floorUnit = (v) => Math.floor(v / IRP.unit) * IRP.unit;
+const floorUnit = (v) => Math.floor(v / IRP.unit + 1e-9) * IRP.unit;
 
 function loadIrp() {
   try { Object.assign(irp, JSON.parse(localStorage.getItem(IRP.key)) || {}); } catch { /* 저장 불가 */ }
-  for (const k of ['sox', 'gold', 'bill', 'other', 'cash']) $(`i-${k}`).value = irp[k];
+  for (const k of IRP.keys) $(`i-${k}`).value = irp[k];
 }
 function saveIrp() { try { localStorage.setItem(IRP.key, JSON.stringify(irp)); } catch { /* 저장 불가 */ } }
 
 function irpPlan(acct, signal) {
-  const w = IRP[signal], keep = acct.applied === signal;
-  const total = acct.sox + acct.gold + acct.bill + acct.other + acct.cash;
-  let target;
-  if (keep) {
-    const free = acct.cash + acct.other;          // 새 돈 + 정리할 상품만 나눈다
-    target = { sox: acct.sox + floorUnit(free * w.sox), gold: acct.gold + floorUnit(free * w.gold) };
-  } else {
-    target = { sox: floorUnit(total * w.sox), gold: floorUnit(total * w.gold) };
+  const w = IRP[signal], keep = acct.applied === signal, rest = IRP.rest[signal];
+  const total = IRP.keys.reduce((sum, k) => sum + (acct[k] || 0), 0);
+  const holdKeys = ['gold', 'mix', 'bill'].filter((k) => w[k] > 0 || k === rest);   // 이 신호에서 들고 갈 상품
+  // 신호가 그대로면: 들고 있는 목표 상품은 그대로 두고, 새 돈·기타만 비율대로 나눈다. 목표에 없는 상품은 팔아서 남는 칸(rest)으로 몬다.
+  const free = keep ? acct.cash + acct.other : total;                  // 비율대로 나눌 돈(새 돈·정리할 기타)
+  const base = keep ? (k) => (k === 'sox' ? acct.sox : holdKeys.includes(k) ? acct[k] : 0) : () => 0;
+  const target = { sox: base('sox') + floorUnit(free * w.sox), other: 0 };
+  let used = target.sox;
+  for (const k of ['gold', 'mix', 'bill']) {
+    if (k === rest) continue;
+    target[k] = holdKeys.includes(k) ? base(k) + floorUnit(free * w[k]) : 0;
+    used += target[k];
   }
-  target.other = 0;
-  target.bill = floorUnit(total - target.sox - target.gold);
+  target[rest] = floorUnit(total - used);
   const orders = [];
-  for (const k of ['sox', 'gold', 'other', 'bill']) {
-    const diff = target[k] - acct[k];
+  for (const k of ['sox', 'gold', 'mix', 'bill', 'other']) {
+    const diff = (target[k] || 0) - acct[k];
     if (Math.abs(diff) >= IRP.minOrder) orders.push({ k, diff });
   }
-  orders.sort((a, b) => a.diff - b.diff);         // 매도(음수) 먼저
+  orders.sort((x, y) => x.diff - y.diff);         // 매도(음수) 먼저
   return { target, orders, total, keep };
 }
 
@@ -495,7 +501,7 @@ function renderIrp() {
   const todo = $('irp-todo'), list = $('irp-orders');
   list.replaceChildren();
   if (!irpSignal) { todo.textContent = ''; $('irp-done').hidden = true; return; }
-  const total = irp.sox + irp.gold + irp.bill + irp.other + irp.cash;
+  const total = IRP.keys.reduce((a, k) => a + irp[k], 0);
   if (!total) {
     todo.textContent = '가진 상품의 평가금액과 현금을 원 단위로 넣으면 무엇을 얼마나 사고팔지 알려드립니다.';
     todo.classList.remove('act'); $('irp-done').hidden = true; $('irp-note').textContent = ''; irpPending = null; return;
@@ -514,7 +520,7 @@ function renderIrp() {
   }
   $('irp-done').hidden = !p.orders.length;
   const pct0 = (v) => `${Math.round((v / p.total) * 100)}%`;
-  $('irp-note').textContent = `총 ${won(p.total)} · 목표 필반 ${pct0(p.target.sox)} · 금 ${pct0(p.target.gold)} · 미국초단기국채 ${pct0(p.target.bill)}` +
+  $('irp-note').textContent = `총 ${won(p.total)} · 목표 필반 ${pct0(p.target.sox)} · 금 ${pct0(p.target.gold)} · 채권혼합 ${pct0(p.target.mix)} · 미국초단기국채 ${pct0(p.target.bill)}` +
     (p.orders.some((o) => o.diff < 0) ? ' · 파는 것부터 하세요. 은행 IRP는 체결이 하루쯤 늦을 수 있습니다.' : '');
   irpPending = p;
 }
@@ -522,8 +528,8 @@ function renderIrp() {
 function markIrpDone() {
   if (!irpPending) return;
   const t = irpPending.target;
-  Object.assign(irp, { sox: t.sox, gold: t.gold, bill: t.bill, other: 0, cash: Math.max(0, Math.round(irpPending.total - t.sox - t.gold - t.bill)), applied: irpSignal });
-  for (const k of ['sox', 'gold', 'bill', 'other', 'cash']) $(`i-${k}`).value = irp[k];
+  Object.assign(irp, { sox: t.sox, gold: t.gold, mix: t.mix, bill: t.bill, other: 0, cash: 0, applied: irpSignal });
+  for (const k of IRP.keys) $(`i-${k}`).value = irp[k];
   saveIrp(); renderIrp();
 }
 
@@ -564,7 +570,7 @@ for (const id of ['h-tqqq', 'h-sgov', 'h-cash']) {
 }
 $('done').addEventListener('click', markDone);
 loadIrp();
-for (const k of ['sox', 'gold', 'bill', 'other', 'cash']) {
+for (const k of IRP.keys) {
   $(`i-${k}`).addEventListener('input', () => { irp[k] = Math.max(0, Number($(`i-${k}`).value) || 0); saveIrp(); renderIrp(); });
 }
 $('irp-done').addEventListener('click', markIrpDone);

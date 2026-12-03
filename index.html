@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TQQQ 신호</title>
 <style>
-/* 레이아웃: 한 화면에 결론부터. ① 신호등 ② 오늘 할 일 ③ 다음 신호까지 거리 ④ 내 계좌 몇 주 ⑤ 자세히(접기) */
+/* 레이아웃: 한 화면에 결론부터. ① 신호등 ② 오늘 할 일(내 계좌 기준 주문) ③ 다음 신호까지 거리 ④ 내 계좌 ⑤ 자세히(접기) */
 :root {
   --bg: #f2f4f7; --card: #fff; --ink: #11151c; --muted: #5b6576; --line: #e0e4ea;
   --go: #12a150;      /* 매수(보유) */
@@ -55,14 +55,24 @@ h2 { margin: 0 0 10px; font-size: 16px; color: var(--muted); font-weight: 700; }
 .me span { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 13px; font-weight: 800; }
 .next { margin: 0; font-size: 18px; font-weight: 700; }
 
-/* ④ 몇 주 */
+/* 주문 목록 */
+.orders { margin: 12px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; counter-reset: o; }
+.orders li { counter-increment: o; display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; background: var(--bg); font-size: 19px; font-weight: 800; }
+.orders li::before { content: counter(o); flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; color: var(--card); background: var(--muted); }
+.orders li.sell { color: var(--sell); } .orders li.buy { color: var(--buy); }
+.orders li small { margin-left: auto; font-size: 14px; font-weight: 600; color: var(--muted); }
+.done { margin-top: 12px; width: 100%; min-height: 52px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; }
+.done[hidden] { display: none; }
+
+/* ④ 내 계좌 */
 label { display: block; font-size: 15px; color: var(--muted); margin-bottom: 6px; }
 input { font: inherit; font-size: 22px; font-weight: 800; width: 100%; min-height: 54px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 input:focus-visible, summary:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.shares { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
-.shares div { background: var(--bg); border-radius: 12px; padding: 12px; text-align: center; }
-.shares b { display: block; font-size: 30px; font-weight: 800; line-height: 1.15; }
-.shares span { font-size: 14px; color: var(--muted); }
+.acct { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.acct .wide { grid-column: 1 / -1; }
+.acct label { margin: 0; }
+.acct input { margin-top: 6px; }
+.status { margin: 12px 0 0; font-size: 15px; font-weight: 700; }
 
 /* ⑤ 자세히 */
 details summary { cursor: pointer; font-weight: 700; font-size: 16px; list-style: none; display: flex; justify-content: space-between; }
@@ -95,6 +105,9 @@ ol { margin: 12px 0 0; padding-left: 20px; font-size: 15px; display: flex; flex-
   <section class="card">
     <h2>오늘 할 일</h2>
     <p class="todo" id="todo">–</p>
+    <ol class="orders num" id="orders"></ol>
+    <button class="done" id="done" type="button" hidden>이대로 매매 완료</button>
+    <p class="note" id="order-note"></p>
   </section>
 
   <section class="card">
@@ -109,13 +122,13 @@ ol { margin: 12px 0 0; padding-left: 20px; font-size: 15px; display: flex; flex-
   </section>
 
   <section class="card">
-    <h2>내 계좌로 몇 주?</h2>
-    <label for="total">투자할 총액 ($)</label>
-    <input id="total" type="number" inputmode="decimal" min="0" step="any" value="10000">
-    <div class="shares num">
-      <div><b id="n-tqqq">–</b><span>TQQQ (주)</span></div>
-      <div><b id="n-sgov">–</b><span>SGOV (주)</span></div>
+    <h2>내 계좌 (이 폰에만 저장)</h2>
+    <div class="acct">
+      <label>TQQQ 보유 (주)<input id="h-tqqq" type="number" inputmode="numeric" min="0" step="1" value="0"></label>
+      <label>SGOV 보유 (주)<input id="h-sgov" type="number" inputmode="numeric" min="0" step="1" value="0"></label>
+      <label class="wide">넣을 현금 · 남은 현금 ($)<input id="h-cash" type="number" inputmode="decimal" min="0" step="any" value="0"></label>
     </div>
+    <p class="status num" id="acct-status"></p>
     <p class="note num" id="price-note"></p>
   </section>
 
@@ -149,7 +162,7 @@ ol { margin: 12px 0 0; padding-left: 20px; font-size: 15px; display: flex; flex-
 
 /* ───────────── 전략 숫자(백테스트와 동일) ───────────── */
 const RULE = { targetVol: 0.6, leverage: 3, volDays: 60, maDays: 200, buffer: 0.03, step: 0.25 };
-const STORE_KEY = 'tqqq-signal-total';
+const STORE_KEY = 'tqqq-signal-account-v1';
 
 const $ = (id) => document.getElementById(id);
 const pct = (v, d = 0) => `${(v * 100).toFixed(d)}%`;
@@ -230,10 +243,6 @@ function render(data) {
   $('headline').textContent = d.headline;
   $('split').textContent = d.split;
 
-  const todo = todoText(prev, w);
-  $('todo').textContent = todo.text;
-  $('todo').classList.toggle('act', todo.act);
-
   // 거리 막대: 매도선(20%)~200일선(50%)~매수선(80%). 200일선에서 3% = 막대 30%
   const pos = Math.min(97, Math.max(3, 50 + ((price / ma - 1) / RULE.buffer) * 30));
   $('me').style.left = `${pos}%`;
@@ -243,7 +252,9 @@ function render(data) {
     ? `QQQ가 ${pct(1 - sellLine / price, 1)} 떨어져 $${Math.round(sellLine)} 아래로 마감하면 전부 매도`
     : `QQQ가 ${pct(buyLine / price - 1, 1)} 올라 $${Math.round(buyLine)} 위로 마감하면 매수 시작`;
 
-  renderShares(w, ptq, psg);
+  signalTodo = todoText(prev, w);
+  current = { w, ptq, psg };
+  renderPlan();
 
   const facts = $('facts'); facts.replaceChildren();
   for (const [k, v] of [
@@ -260,17 +271,90 @@ function render(data) {
   }
   renderChart(dates, closes, sig);
   $('source').textContent = `가격 출처: ${data.source}. 매일 아침 GitHub Actions가 자동 갱신.`;
-  current = { w, ptq, psg };
 }
 
-function renderShares(w, ptq, psg) {
-  const total = Math.max(0, Number($('total').value) || 0);
-  const nT = Math.floor((total * w) / ptq);
-  const nS = Math.floor((total - nT * ptq) / psg);
-  $('n-tqqq').textContent = nT.toLocaleString('ko-KR');
-  $('n-sgov').textContent = nS.toLocaleString('ko-KR');
-  $('price-note').textContent = `마지막 종가 기준(TQQQ ${usd(ptq)}, SGOV ${usd(psg)}). 지금 가진 주식 수와 비교해 차이만큼 사고파세요.`;
-  try { localStorage.setItem(STORE_KEY, $('total').value); } catch { /* 저장 불가 */ }
+/* ───────────── 내 계좌 → 주문 ─────────────
+   - 계좌를 맞춘 뒤 '매매 완료'를 누르면 그때 비중(applied)을 기억한다.
+   - 신호 비중이 applied와 같으면 기존 주식은 건드리지 않고, 현금만 같은 비중으로 나눠 산다.
+   - 다르면(또는 처음이면) 전체 평가액을 새 비중으로 다시 나눈다. 파는 것 먼저, 사는 것 나중.
+   (백테스트: 신호가 바뀔 때만 맞춰도 매일 맞추는 것과 연복리 차이 0.2%p 이내) */
+const account = { tqqq: 0, sgov: 0, cash: 0, applied: null };
+
+function loadAccount() {
+  try { Object.assign(account, JSON.parse(localStorage.getItem(STORE_KEY)) || {}); } catch { /* 저장 불가 */ }
+  $('h-tqqq').value = account.tqqq; $('h-sgov').value = account.sgov; $('h-cash').value = account.cash;
+}
+function saveAccount() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(account)); } catch { /* 저장 불가 */ }
+}
+function readInputs() {
+  account.tqqq = Math.max(0, Math.floor(Number($('h-tqqq').value) || 0));
+  account.sgov = Math.max(0, Math.floor(Number($('h-sgov').value) || 0));
+  account.cash = Math.max(0, Number($('h-cash').value) || 0);
+}
+
+/** 목표 주식 수와 남는 현금 */
+function plan({ w, ptq, psg }, acct) {
+  const keep = acct.applied === w;
+  if (keep) {
+    const addT = Math.floor((acct.cash * w) / ptq);
+    const addS = Math.floor((acct.cash - addT * ptq) / psg);
+    return { tqqq: acct.tqqq + addT, sgov: acct.sgov + addS, cash: acct.cash - addT * ptq - addS * psg, rebalance: false };
+  }
+  const total = acct.tqqq * ptq + acct.sgov * psg + acct.cash;
+  const t = Math.floor((total * w) / ptq);
+  const g = Math.floor((total - t * ptq) / psg);
+  return { tqqq: t, sgov: g, cash: total - t * ptq - g * psg, rebalance: true };
+}
+
+function renderPlan() {
+  if (!current) return;
+  const { w, ptq, psg } = current;
+  const empty = account.tqqq === 0 && account.sgov === 0 && account.cash === 0;
+  const target = plan(current, account);
+  const orders = [];
+  const diffT = target.tqqq - account.tqqq, diffS = target.sgov - account.sgov;
+  if (diffT < 0) orders.push({ cls: 'sell', text: `TQQQ ${-diffT}주 팔기`, amt: -diffT * ptq });
+  if (diffS < 0) orders.push({ cls: 'sell', text: `SGOV ${-diffS}주 팔기`, amt: -diffS * psg });
+  if (diffT > 0) orders.push({ cls: 'buy', text: `TQQQ ${diffT}주 사기`, amt: diffT * ptq });
+  if (diffS > 0) orders.push({ cls: 'buy', text: `SGOV ${diffS}주 사기`, amt: diffS * psg });
+
+  const todo = $('todo'), list = $('orders');
+  list.replaceChildren();
+  if (empty) {
+    todo.textContent = `지금 목표는 TQQQ ${pct(w)} · SGOV ${pct(1 - w)}. 아래 '내 계좌'에 가진 주식이나 넣을 현금을 적으면 몇 주 사고팔지 알려드립니다.`;
+    todo.classList.remove('act');
+  } else if (!orders.length) {
+    todo.textContent = '할 일 없음. 그대로 두세요.';
+    todo.classList.remove('act');
+  } else {
+    todo.textContent = target.rebalance && account.applied !== null ? `신호가 바뀌었습니다 (TQQQ ${pct(account.applied)} → ${pct(w)}). 이렇게 하세요.` : '이렇게 하세요.';
+    todo.classList.add('act');
+    for (const o of orders) {
+      const li = document.createElement('li'); li.className = o.cls; li.textContent = o.text;
+      const small = document.createElement('small'); small.textContent = `약 ${usd(o.amt)}`;
+      li.append(small); list.append(li);
+    }
+  }
+  $('done').hidden = empty || !orders.length;
+  const hasSell = orders.some((o) => o.cls === 'sell');
+  $('order-note').textContent = !orders.length ? '' :
+    `${hasSell ? '파는 것부터 하세요. ' : ''}매매 후 '이대로 매매 완료'를 누르면 계좌가 저장됩니다. 실제 체결 수량이 다르면 아래 숫자를 고쳐 주세요.`;
+
+  const total = account.tqqq * ptq + account.sgov * psg + account.cash;
+  $('acct-status').textContent = empty ? '' :
+    `평가액 약 ${usd(total)} · 지금 TQQQ 비중 ${pct(total ? (account.tqqq * ptq) / total : 0)}` +
+    (account.applied === null ? '' : ` · 마지막으로 맞춘 비중 ${pct(account.applied)}`);
+  $('price-note').textContent = `계산 가격: 마지막 종가 TQQQ ${usd(ptq)}, SGOV ${usd(psg)}`;
+  pending = target;
+}
+
+function markDone() {
+  if (!pending) return;
+  account.tqqq = pending.tqqq; account.sgov = pending.sgov;
+  account.cash = Math.round(pending.cash * 100) / 100; account.applied = current.w;
+  $('h-tqqq').value = account.tqqq; $('h-sgov').value = account.sgov; $('h-cash').value = account.cash;
+  saveAccount(); renderPlan();
 }
 
 function renderChart(dates, closes, sig) {
@@ -303,12 +387,15 @@ function renderChart(dates, closes, sig) {
 }
 
 /* ───────────── 시작 ───────────── */
-let current = null;
-try { const saved = localStorage.getItem(STORE_KEY); if (saved) $('total').value = saved; } catch { /* 저장 불가 */ }
-$('total').addEventListener('input', () => current && renderShares(current.w, current.ptq, current.psg));
+let current = null, signalTodo = { text: '', act: false }, pending = null;
+loadAccount();
+for (const id of ['h-tqqq', 'h-sgov', 'h-cash']) {
+  $(id).addEventListener('input', () => { readInputs(); saveAccount(); renderPlan(); });
+}
+$('done').addEventListener('click', markDone);
 loadData().then(render).catch((e) => { $('error').hidden = false; $('error').textContent = `데이터를 불러오지 못했습니다: ${e.message}. 잠시 뒤 새로고침 해 주세요.`; });
 
-window.__signal = { computeSignals, todoText };   // 자동 검증용
+window.__signal = { computeSignals, todoText, plan };   // 자동 검증용
 })();
 </script>
 </body>

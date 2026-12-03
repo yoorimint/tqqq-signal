@@ -2,7 +2,7 @@
 
 QQQ 추세(200일선 ±3%)와 변동성(60일)으로 다음 거래일 TQQQ/SGOV 목표 비중을 계산하는 페이지.
 
-- `index.html` — 신호판(브라우저에서 계산)
+- `index.html` — 신호판(브라우저에서 계산). 내 계좌(보유 주식·현금)는 그 브라우저에만 저장되고, 신호가 바뀌면 몇 주 사고팔지 알려준다.
 - `data/prices.json` — 가격 데이터(매일 자동 갱신)
 - `scripts/update_prices.py` — 가격 받기: 야후 → 실패 시 공개 GitHub 가격 파일
 - `.github/workflows/update-prices.yml` — 한국시간 화~토 07:37·09:37 자동 실행, Actions 탭에서 수동 실행 가능

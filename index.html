@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TQQQ 신호</title>
 <style>
-/* 레이아웃: 한 화면에 결론부터. ① 신호등 ② 오늘 할 일(내 계좌 기준 주문) ③ 다음 신호까지 거리 ④ 내 계좌 ⑤ 자세히(접기) */
+/* 레이아웃: 한 화면에 결론부터. ① 신호등 ② 오늘 할 일(내 계좌 기준 주문) ③ 다음 신호까지 거리 ④ 내 계좌 ⑤ IRP 필반 연봉 신호 ⑥ 자세히(접기) */
 :root {
   --bg: #f2f4f7; --card: #fff; --ink: #11151c; --muted: #5b6576; --line: #e0e4ea;
   --go: #12a150;      /* 매수(보유) */
@@ -74,7 +74,13 @@ input:focus-visible, summary:focus-visible, button:focus-visible { outline: 3px 
 .acct input { margin-top: 6px; }
 .status { margin: 12px 0 0; font-size: 15px; font-weight: 700; }
 
-/* ⑤ 자세히 */
+/* ⑤ IRP 필반 */
+.sub-title { margin: 0 0 12px; font-size: 18px; font-weight: 800; }
+.mini { display: flex; align-items: center; gap: 14px; }
+.mini .lamp { width: 40px; height: 40px; margin: 0; flex: none; box-shadow: 0 0 0 6px color-mix(in srgb, var(--state) 18%, transparent); }
+.mini .headline { font-size: 24px; text-align: left; }
+
+/* ⑥ 자세히 */
 details summary { cursor: pointer; font-weight: 700; font-size: 16px; list-style: none; display: flex; justify-content: space-between; }
 details summary::after { content: "펼치기"; color: var(--accent); font-size: 14px; }
 details[open] summary::after { content: "접기"; }
@@ -132,6 +138,24 @@ ol { margin: 12px 0 0; padding-left: 20px; font-size: 15px; display: flex; flex-
     <p class="note num" id="price-note"></p>
   </section>
 
+  <section class="card" id="sox-card" style="--state: var(--wait)">
+    <h2>IRP 필반 · 연봉 ±3%</h2>
+    <div class="mini">
+      <div class="lamp" aria-hidden="true"></div>
+      <p class="headline" id="sox-headline">–</p>
+    </div>
+    <p class="todo" id="sox-todo" style="margin-top:12px">–</p>
+    <div class="track" aria-hidden="true">
+      <div class="tick" style="left:20%"><span id="s-sell">매도</span></div>
+      <div class="tick" style="left:50%"><span>올해 시가</span></div>
+      <div class="tick" style="left:80%"><span id="s-buy">매수</span></div>
+      <div class="me" id="s-me"><span>지금</span></div>
+    </div>
+    <p class="next num" id="sox-next">–</p>
+    <div class="facts num" id="sox-facts"></div>
+    <p class="note">SOXX(미국 반도체 ETF) 종가 기준. 국내 필반 ETF는 원화·추종 지수 차이로 조금 다르게 움직인다. IRP는 위험자산 70% 한도라 '보유'일 때도 최대 70%. 2002~2026 백테스트: 연복리 14.5%, 최대낙폭 −43% (계속 보유 13.3%, −67%).</p>
+  </section>
+
   <section class="card">
     <details>
       <summary>자세히 보기</summary>
@@ -162,6 +186,7 @@ ol { margin: 12px 0 0; padding-left: 20px; font-size: 15px; display: flex; flex-
 
 /* ───────────── 전략 숫자(백테스트와 동일) ───────────── */
 const RULE = { targetVol: 0.6, leverage: 3, volDays: 60, maDays: 200, buffer: 0.03, step: 0.25 };
+const SOX_BUFFER = 0.03;   // IRP 필반 연봉 쿠션(백테스트상 3~5%가 고르게 좋았음)
 const STORE_KEY = 'tqqq-signal-account-v1';
 
 const $ = (id) => document.getElementById(id);
@@ -210,6 +235,21 @@ function computeSignals(closes) {
     weight[i] = state ? roundHalfEven(raw / R.step) * R.step : 0;
   }
   return { ma, vol, on, weight };
+}
+
+/** 연봉 ±buf: 올해 시가(전년 마지막 종가)보다 buf 넘게 오르면 보유, buf 넘게 내리면 매도. 첫해는 첫 종가를 시가로 쓴다. */
+function yearBand(dates, closes, buf) {
+  const n = closes.length, open = new Array(n), on = new Array(n).fill(false);
+  let year = null, ref = closes[0], state = false;
+  for (let i = 0; i < n; i++) {
+    const y = dates[i].slice(0, 4);
+    if (y !== year) { if (year !== null) ref = closes[i - 1]; year = y; }
+    open[i] = ref;
+    if (!state && closes[i] > ref * (1 + buf)) state = true;
+    else if (state && closes[i] < ref * (1 - buf)) state = false;
+    on[i] = state;
+  }
+  return { open, on };
 }
 
 /* ───────────── 화면 ───────────── */
@@ -270,6 +310,7 @@ function render(data) {
     row.append(a, b); facts.append(row);
   }
   renderChart(dates, closes, sig);
+  renderSox(data.sox);
   $('source').textContent = `가격 출처: ${data.source}. 매일 아침 GitHub Actions가 자동 갱신.`;
 }
 
@@ -357,6 +398,39 @@ function markDone() {
   saveAccount(); renderPlan();
 }
 
+function renderSox(sox) {
+  const card = $('sox-card');
+  if (!sox?.prices?.length) { card.hidden = true; return; }
+  const dates = sox.prices.map(([d]) => d), closes = sox.prices.map(([, c]) => c);
+  const { open, on } = yearBand(dates, closes, SOX_BUFFER);
+  const i = closes.length - 1, now = on[i], prev = on[i - 1];
+  const price = closes[i], ref = open[i], sell = ref * (1 - SOX_BUFFER), buy = ref * (1 + SOX_BUFFER);
+  card.style.setProperty('--state', now ? 'var(--go)' : 'var(--wait)');
+  $('sox-headline').textContent = now ? '필반 보유' : '기다리는 중 (예금·MMF)';
+  const todo = $('sox-todo');
+  todo.textContent = now === prev
+    ? (now ? '할 일 없음. 필반 그대로 들고 있기.' : '할 일 없음. 예금·MMF로 계속 대기.')
+    : (now ? '매수 신호! 예금·MMF를 필반으로 옮기세요 (IRP 한도 70%).' : '매도 신호! 필반을 팔고 예금·MMF로 옮기세요.');
+  todo.classList.toggle('act', now !== prev);
+  $('s-me').style.left = `${Math.min(97, Math.max(3, 50 + ((price / ref - 1) / SOX_BUFFER) * 30))}%`;
+  $('s-sell').textContent = `매도 $${sell.toFixed(2)}`;
+  $('s-buy').textContent = `매수 $${buy.toFixed(2)}`;
+  $('sox-next').textContent = now
+    ? `SOXX가 ${pct(1 - sell / price, 1)} 떨어져 $${sell.toFixed(2)} 아래로 마감하면 매도`
+    : `SOXX가 ${pct(buy / price - 1, 1)} 올라 $${buy.toFixed(2)} 위로 마감하면 매수`;
+  const facts = $('sox-facts'); facts.replaceChildren();
+  for (const [k, v] of [
+    ['기준일', dates[i]],
+    ['올해 시가 (작년 마지막 종가)', usd(ref)],
+    ['지금 SOXX', `${usd(price)} (시가 대비 ${price >= ref ? '+' : ''}${pct(price / ref - 1, 1)})`],
+  ]) {
+    const row = document.createElement('div'); row.className = 'fact';
+    const a = document.createElement('span'); a.className = 'k'; a.textContent = k;
+    const b = document.createElement('span'); b.className = 'v'; b.textContent = v;
+    row.append(a, b); facts.append(row);
+  }
+}
+
 function renderChart(dates, closes, sig) {
   const svg = $('chart'), W = 520, padL = 46, padR = 8, top = 10, priceH = 200, wTop = 228, wH = 52;
   const from = Math.max(0, closes.length - 252);
@@ -395,7 +469,7 @@ for (const id of ['h-tqqq', 'h-sgov', 'h-cash']) {
 $('done').addEventListener('click', markDone);
 loadData().then(render).catch((e) => { $('error').hidden = false; $('error').textContent = `데이터를 불러오지 못했습니다: ${e.message}. 잠시 뒤 새로고침 해 주세요.`; });
 
-window.__signal = { computeSignals, todoText, plan };   // 자동 검증용
+window.__signal = { computeSignals, todoText, plan, yearBand };   // 자동 검증용
 })();
 </script>
 </body>

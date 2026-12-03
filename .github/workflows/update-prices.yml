@@ -1,0 +1,43 @@
+name: 가격 갱신
+
+on:
+  schedule:
+    # 미국장 마감(한국 06:00~07:00) 이후. 한국시간 화~토 07:37, 09:37 두 번 시도
+    - cron: "37 22 * * 1-5"
+    - cron: "37 0 * * 2-6"
+  workflow_dispatch: {}   # Actions 탭에서 수동 실행 가능
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-prices
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 패키지 설치
+        run: pip install yfinance==1.8.0 pandas
+
+      - name: 가격 받기
+        run: python scripts/update_prices.py
+
+      - name: 바뀌었으면 커밋
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/prices.json
+          if git diff --cached --quiet; then
+            echo "변경 없음"
+          else
+            git commit -m "가격 갱신 $(date -u +%Y-%m-%d)"
+            git push
+          fi

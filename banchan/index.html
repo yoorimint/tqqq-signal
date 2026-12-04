@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>집밥 레시피</title>
+<link rel="preconnect" href="https://fonts.gstatic.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* VOICE: 반찬가게 사장님이 옆에서 알려 주듯 짧고 정확하게.
+   IDEA: 반찬가게 진열대 — 이름표를 누르면 레시피 카드가 화면 가득 펼쳐진다. O는 남기고 X는 휴지통.
+   PICTURE: 이름표 진열대(O/X 달린 줄) + 전체 화면 레시피.
+   COLOUR and TYPE: 백자 흰색, 간장색 글자, 고춧가루 빨강 강조, 아이 반찬은 단호박 노랑. Black Han Sans + Noto Sans KR.
+   LAYOUT: 한 열 목록(넓으면 두 열), 레시피는 전체 화면 위에 겹쳐 열림. */
+:root { color-scheme: light dark;
+  --bg: light-dark(#fbfaf7, #17130f); --card: light-dark(#fff, #221c17); --ink: light-dark(#2b1a10, #f1e8df);
+  --muted: light-dark(#7a685b, #b3a497); --line: light-dark(#eadfd4, #3a2f27); --red: light-dark(#c9361f, #ff7a5c);
+  --soy: light-dark(#3b2416, #e9d6c4); --tint: light-dark(#fff3ee, #2f201a); --ok: light-dark(#2f7d3a, #8fd18a);
+  --kid: light-dark(#f2a900, #ffc94d); --kidtint: light-dark(#fff7df, #2d2614); }
+:root[data-theme=light] { color-scheme: light } :root[data-theme=dark] { color-scheme: dark }
+* { box-sizing: border-box; min-width: 0 }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 "Noto Sans KR", system-ui, sans-serif; overflow-x: clip }
+h1, h2, h3 { font-family: "Black Han Sans", "Noto Sans KR", sans-serif; font-weight: 400; line-height: 1.15; margin: 0 }
+button { font: inherit; color: inherit; cursor: pointer }
+button:focus-visible { outline: 3px solid var(--red); outline-offset: 2px }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
+</style>
+</head>
+<body>
+
+<style>
+.top { max-width: 1100px; margin: 0 auto; padding: clamp(22px, 4vw, 44px) max(5vw, 16px) 6px }
+.top h1 { font-size: clamp(34px, 6vw, 52px); color: var(--soy) }
+.top p { margin: 8px 0 0; color: var(--muted); max-width: 64ch }
+.how { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; color: var(--muted); margin-top: 10px }
+.how b { color: var(--ink) }
+</style>
+<header class="top">
+  <h1>집밥 레시피</h1>
+  <p>밑반찬·국·찌개·아이 반찬·아이 간식. 마트에서 다 파는 재료로, 한 끗 차이 기술만 더해 더 맛있게. 이름을 누르면 레시피가 화면 가득 열립니다.</p>
+  <div class="how"><span><b>O</b> 마음에 든 반찬 표시</span><span><b>X</b> 휴지통으로(맨 아래에서 되살리기)</span></div>
+</header>
+
+<style>
+main { max-width: 1100px; margin: 0 auto; padding: 8px max(5vw, 16px) 40px }
+.group { margin-top: 22px }
+.group > h2 { font-size: 22px; color: var(--soy); margin-bottom: 4px }
+.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 8px }
+.item { display: flex; align-items: stretch; background: var(--card); border: 1.5px solid var(--line); border-radius: 14px; overflow: hidden }
+.item.o { border-color: var(--ok) }
+.item .name { flex: 1; text-align: left; border: 0; background: none; padding: 10px 14px; min-height: 52px; font-weight: 700; font-size: 17px; display: flex; flex-direction: column; justify-content: center }
+.item .name small { font-weight: 400; color: var(--muted); font-size: 13px }
+.item .name:hover { background: var(--tint) }
+.ox { border: 0; border-left: 1px solid var(--line); background: none; width: 52px; font-weight: 700; font-size: 18px; color: var(--muted) }
+.ox.on { color: #fff; background: var(--ok) }
+.ox.x:hover { color: var(--red) }
+.kids .item { background: var(--kidtint); border-color: color-mix(in srgb, var(--kid) 45%, var(--line)) }
+.kids > h2 { color: color-mix(in srgb, var(--kid) 60%, var(--soy)) }
+.kidnote { background: var(--kidtint); border-radius: 12px; padding: 12px 14px; font-size: 15px; margin-bottom: 12px }
+.kidnote ul { margin: 4px 0 0; padding-left: 1.2em }
+.empty { color: var(--muted); font-size: 15px; padding: 6px 0 }
+.trash summary { cursor: pointer; font-family: "Black Han Sans", sans-serif; font-size: 22px; color: var(--muted); padding: 8px 0; min-height: 44px }
+.trash .item { opacity: .75 }
+.trash .restore { border: 0; border-left: 1px solid var(--line); background: none; padding: 0 14px; font-weight: 700; color: var(--ok); white-space: nowrap }
+</style>
+<style>
+.tools { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line) }
+.tools-in { max-width: 1100px; margin: 0 auto; padding: 10px max(5vw, 16px) }
+.tools input { width: 100%; font: inherit; font-size: 16px; min-height: 44px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink) }
+.tools input:focus-visible { outline: 3px solid var(--red); outline-offset: 1px }
+.chips { display: flex; gap: 6px; overflow-x: auto; padding-top: 8px; scrollbar-width: none }
+.chips button { flex: none; border: 1px solid var(--line); background: var(--card); border-radius: 999px; min-height: 36px; padding: 0 12px; font-size: 14px; white-space: nowrap }
+.chips button.kid { background: var(--kidtint) }
+.group { scroll-margin-top: 120px }
+.kidok { color: var(--ok); font-weight: 700 }
+</style>
+<div class="tools"><div class="tools-in">
+  <input type="search" id="q" placeholder="반찬·재료 검색 (예: 감자, 두부, 계란)" aria-label="반찬·재료 검색" autocomplete="off">
+  <div class="chips" id="chips" aria-label="분류로 이동"></div>
+</div></div>
+<main id="main"></main>
+
+<style>
+.rules { max-width: 1100px; margin: 0 auto; padding: 0 max(5vw, 16px) 56px }
+.rules h2 { font-size: 24px; color: var(--soy); margin-bottom: 12px }
+.rule-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px }
+.rule { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px }
+.rule h3 { font-size: 18px; margin-bottom: 4px }
+.rule p { margin: 0; font-size: 15px }
+.note { color: var(--muted); font-size: 14px; margin: 16px 0 0 }
+</style>
+<section class="rules">
+  <h2>모든 반찬에 통하는 다섯 가지</h2>
+  <div class="rule-grid">
+    <div class="rule"><h3>물기가 맛을 가른다</h3><p>데친 채소·두부·오이는 물기를 먼저 잡아야 양념이 묽어지지 않고 냉장고에서도 맛이 그대로입니다.</p></div>
+    <div class="rule"><h3>식힌 뒤에 무친다</h3><p>뜨거운 나물에 양념하면 숨이 죽고 물이 생깁니다. 넓게 펼쳐 한 김 식힌 뒤 무치세요.</p></div>
+    <div class="rule"><h3>단 시럽은 마지막에</h3><p>올리고당·물엿은 끝에 넣어 윤기만 냅니다. 처음부터 넣으면 타거나 식으면 딱딱해집니다.</p></div>
+    <div class="rule"><h3>참기름·깨는 불 끄고</h3><p>열에 향이 날아갑니다. 깨는 손바닥으로 비벼 넣으면 향이 두 배.</p></div>
+    <div class="rule"><h3>간은 마지막에 한 번 더</h3><p>재료 크기·간장마다 짠맛이 달라요. 양념의 80%만 넣고 맛본 뒤 채우세요.</p></div>
+  </div>
+  <p class="note">계량: 1큰술 = 밥숟가락 깎아서 1개(15ml), 1작은술 = 찻숟가락(5ml), 1컵 = 종이컵 1개(약 200ml). 분량은 반찬통 1개(2~3인 며칠분) 기준. 양념 비율은 널리 쓰이는 집밥 레시피들과 대조해 맞췄고, 직접 만들어 맛본 값은 아닙니다.</p>
+</section>
+
+<style>
+.page { position: fixed; inset: 0; z-index: 10; background: var(--bg); overflow-y: auto; overscroll-behavior: contain; display: none }
+.page.open { display: block; animation: rise .18s ease-out }
+@keyframes rise { from { transform: translateY(16px); opacity: 0 } to { transform: none; opacity: 1 } }
+.bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 8px max(4vw, 10px); background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line) }
+.bar .back { border: 0; background: none; font-weight: 700; font-size: 17px; min-height: 44px; padding: 0 8px }
+.bar .t { flex: 1; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.bar .ox { border: 1.5px solid var(--line); border-radius: 10px; height: 44px; width: 48px }
+.bar .ox.x.on { color: #fff; background: var(--red); border-color: var(--red) }
+.sheet { max-width: 900px; margin: 0 auto; padding: clamp(18px, 3vw, 32px) max(5vw, 16px) 60px }
+.sheet h2 { font-size: clamp(32px, 6vw, 46px); color: var(--soy) }
+.lead { margin: 8px 0 14px; font-size: 17px }
+.meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; padding: 0; list-style: none }
+.meta li { background: var(--tint); border-radius: 999px; padding: 4px 12px; font-size: 14px; white-space: nowrap }
+.meta li.kid { background: var(--kidtint) }
+.secret { background: var(--tint); border-left: 4px solid var(--red); border-radius: 0 12px 12px 0; padding: 14px 16px; margin: 0 0 22px }
+.secret h3 { font-size: 20px; color: var(--red); margin-bottom: 6px }
+.secret ul { margin: 0; padding-left: 1.2em }
+.secret li + li { margin-top: 4px }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 26px }
+@media (max-width: 700px) { .cols { grid-template-columns: minmax(0, 1fr) } }
+.sec-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px }
+.sec-h h3 { font-size: 22px }
+.scale { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden }
+.scale button { border: 0; background: none; min-height: 40px; min-width: 48px; padding: 0 10px; font-size: 15px }
+.scale button[aria-pressed=true] { background: var(--soy); color: var(--bg); font-weight: 700 }
+.ing { list-style: none; margin: 0 0 14px; padding: 0 }
+.ing li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px dashed var(--line) }
+.ing .q { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums }
+.ing small { color: var(--muted); display: block; font-size: 13px }
+.sub { font-size: 15px; color: var(--muted); margin: 4px 0 6px; font-weight: 700 }
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: s }
+.steps li { position: relative; padding: 0 0 16px 46px; counter-increment: s }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 50%; background: var(--soy); color: var(--bg); display: grid; place-items: center; font-weight: 700; font-size: 15px }
+.steps b, .secret b { color: var(--red); font-weight: 700 }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 20; background: var(--soy); color: var(--bg); border-radius: 12px; padding: 10px 12px 10px 16px; display: none; align-items: center; gap: 12px; box-shadow: 0 6px 20px rgb(0 0 0 / .25); max-width: calc(100% - 24px) }
+.toast.show { display: flex }
+.toast button { border: 0; background: var(--bg); color: var(--soy); border-radius: 8px; min-height: 36px; padding: 0 12px; font-weight: 700; flex: none }
+</style>
+<div class="page" id="page" role="dialog" aria-modal="true" aria-labelledby="page-title">
+  <div class="bar">
+    <button type="button" class="back" id="back">← 목록</button>
+    <span class="t" id="page-title"></span>
+    <button type="button" class="ox o" id="page-o" aria-label="O 표시">O</button>
+    <button type="button" class="ox x" id="page-x" aria-label="휴지통으로">X</button>
+  </div>
+  <article class="sheet" id="sheet"></article>
+</div>
+<div class="toast" id="toast" role="status"><span id="toast-text"></span><button type="button" id="toast-undo">되돌리기</button></div>
+
+<script src="recipes.js"></script>
+<script>
+{
+/* 데이터는 recipes.js (RECIPES, RECIPE_GROUPS). 이 파일은 화면만 그린다. */
+const D = window.RECIPES || [];
+const GROUPS = window.RECIPE_GROUPS || [];
+const SCALES = [1, 1.5, 2];
+const STORE = 'banchan-v2';
+
+/* ───────── 도우미 ───────── */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
+const byId = (id) => D.find((d) => d.id === id);
+
+const FR = [[1 / 4, '1/4'], [1 / 3, '1/3'], [1 / 2, '1/2'], [2 / 3, '2/3'], [3 / 4, '3/4'], [1 / 5, '1/5']];
+const COUNT = ['개', '장', '쪽', '대', '모', '단', '송이', '마리', '봉', '캔', '줄', '공기'];
+/** 양 표시: 분수는 분수로, 개수 단위는 반 개 단위로 */
+function qty(q, unit, k) {
+  let v = q * k;
+  if (COUNT.includes(unit) && v >= 1) v = Math.round(v * 2) / 2;
+  if (unit === 'g') return `${Math.round(v)}g`;
+  const whole = Math.floor(v + 1e-9), rest = v - whole;
+  const fr = FR.find(([f]) => Math.abs(rest - f) < 0.02);
+  const txt = rest < 0.02 ? String(whole) : fr ? (whole ? `${whole}과 ${fr[1]}` : fr[1]) : String(Math.round(v * 10) / 10);
+  return `${txt}${unit}`;
+}
+
+const saved = load();
+const state = { marks: saved.marks || {}, k: SCALES.includes(saved.k) ? saved.k : 1, open: null, fromList: false };
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ marks: state.marks, k: state.k })); } catch { /* 저장 불가 */ } };
+const scaleMemo = (m) => m.replace(/(\d+)(g|ml)/g, (_, n, u) => `${Math.round(Number(n) * state.k)}${u}`);
+
+/* ───────── 목록 ───────── */
+const groupOf = (d) => GROUPS.find((g) => g.cat === d.cat) || { title: d.cat };
+function itemHtml(d) {
+  const m = state.marks[d.id];
+  return `<div class="item${m === 'o' ? ' o' : ''}" data-id="${d.id}">
+    <button type="button" class="name" data-act="open">${esc(d.name)}<small>${esc(d.time)} · ${esc(d.keep)}${d.kidOk ? ' · <span class="kidok">아이도 OK</span>' : ''}</small></button>
+    <button type="button" class="ox o${m === 'o' ? ' on' : ''}" data-act="o" aria-pressed="${m === 'o'}" aria-label="${esc(d.name)} O 표시">O</button>
+    <button type="button" class="ox x" data-act="x" aria-label="${esc(d.name)} 휴지통으로">X</button></div>`;
+}
+const listHtml = (arr, emptyText) => (arr.length ? `<div class="list">${arr.map(itemHtml).join('')}</div>` : `<p class="empty">${emptyText}</p>`);
+const noteHtml = (n) => (!n ? '' : Array.isArray(n) ? `<div class="kidnote">${esc(n[0])}<ul>${n.slice(1).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : `<p class="empty">${esc(n)}</p>`);
+/** 검색어가 이름이나 재료에 들어 있으면 true */
+const matches = (d, q) => !q || d.name.includes(q) || [...d.main, ...d.sauce].some((r) => r[0].includes(q));
+function renderList() {
+  const q = $('q').value.trim();
+  const live = (d) => state.marks[d.id] !== 'x';
+  const trash = D.filter((d) => state.marks[d.id] === 'x');
+  let html = '';
+  if (q) {
+    const hit = D.filter((d) => live(d) && matches(d, q));
+    html += `<section class="group"><h2>‘${esc(q)}’ 검색 결과 (${hit.length})</h2>${listHtml(hit, '찾는 반찬이 없습니다. 다른 이름이나 재료로 찾아보세요.')}</section>`;
+  } else {
+    const mine = D.filter((d) => state.marks[d.id] === 'o');
+    if (mine.length) html += `<section class="group" id="g-mine"><h2>O 표시한 것 (${mine.length})</h2>${listHtml(mine, '')}</section>`;
+    GROUPS.forEach((g, i) => {
+      html += `<section class="group${g.kid ? ' kids' : ''}" id="g-${i}"><h2>${esc(g.title)}</h2>${noteHtml(g.note)}${listHtml(D.filter((d) => d.cat === g.cat && live(d)), '모두 휴지통에 있습니다.')}</section>`;
+    });
+  }
+  if (trash.length) {
+    html += `<details class="group trash" id="g-trash"><summary>휴지통 (${trash.length})</summary><div class="list">${trash.map((d) => `<div class="item" data-id="${d.id}"><button type="button" class="name" data-act="open">${esc(d.name)}<small>${esc(groupOf(d).title)}</small></button><button type="button" class="restore" data-act="restore">되살리기</button></div>`).join('')}</div></details>`;
+  }
+  const wasOpen = document.querySelector('.trash')?.open;
+  $('main').innerHTML = html;
+  const t = document.querySelector('.trash');
+  if (wasOpen && t) t.open = true;
+  const chips = [...(!q && D.some((d) => state.marks[d.id] === 'o') ? [['g-mine', 'O 표시', false]] : []), ...(q ? [] : GROUPS.map((g, i) => [`g-${i}`, g.title, g.kid])), ...(trash.length ? [['g-trash', '휴지통', false]] : [])];
+  $('chips').innerHTML = chips.map(([id, t2, kid]) => `<button type="button" data-go="${id}"${kid ? ' class="kid"' : ''}>${esc(t2)}</button>`).join('');
+}
+
+/* ───────── O / X ───────── */
+let undo = null, toastTimer = 0;
+function setMark(id, mark, announce) {
+  const prev = state.marks[id];
+  if (mark) state.marks[id] = mark; else delete state.marks[id];
+  save(); renderList();
+  if (state.open === id) renderPage();
+  if (announce) {
+    undo = () => setMark(id, prev, null);
+    $('toast-text').textContent = announce;
+    $('toast').classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 5000);
+  }
+}
+const toggleO = (id) => setMark(id, state.marks[id] === 'o' ? null : 'o', state.marks[id] === 'o' ? `${byId(id).name}: O 해제` : `${byId(id).name}: O 표시`);
+const toTrash = (id) => setMark(id, 'x', `${byId(id).name}: 휴지통으로 옮김`);
+const restore = (id) => setMark(id, null, `${byId(id).name}: 되살림`);
+$('toast-undo').addEventListener('click', () => { if (undo) undo(); undo = null; $('toast').classList.remove('show'); });
+
+/* ───────── 레시피 전체 화면 (주소 #반찬id, 폰 뒤로가기로 닫힘) ───────── */
+function ingList(rows) {
+  return `<ul class="ing">${rows.map(([n, q, u, memo]) => `<li><span>${esc(n)}${memo && q != null ? `<small>${esc(scaleMemo(memo))}</small>` : ''}</span><span class="q">${esc(q == null ? memo || '약간' : qty(q, u, state.k))}</span></li>`).join('')}</ul>`;
+}
+function renderPage() {
+  const d = byId(state.open);
+  if (!d) return;
+  const m = state.marks[d.id];
+  $('page-title').textContent = d.name;
+  $('page-o').classList.toggle('on', m === 'o'); $('page-o').setAttribute('aria-pressed', String(m === 'o'));
+  $('page-x').classList.toggle('on', m === 'x'); $('page-x').textContent = m === 'x' ? '↺' : 'X';
+  $('page-x').setAttribute('aria-label', m === 'x' ? '휴지통에서 되살리기' : '휴지통으로');
+  const g = groupOf(d);
+  $('sheet').innerHTML = `
+    <h2>${esc(d.name)}</h2>
+    <p class="lead">${esc(d.lead)}</p>
+    <ul class="meta"><li${g.kid ? ' class="kid"' : ''}>${esc(g.title)}</li>${d.kidOk ? '<li class="kid">아이도 OK</li>' : ''}<li>⏱ ${esc(d.time)}</li><li>보관 ${esc(d.keep)}</li>${m === 'x' ? '<li>휴지통에 있음</li>' : ''}</ul>
+    <div class="secret"><h3>맛을 가르는 한 끗</h3><ul>${d.secret.map((s) => `<li>${s}</li>`).join('')}</ul></div>
+    <div class="cols">
+      <div>
+        <div class="sec-h"><h3>재료</h3><div class="scale" role="group" aria-label="분량">${SCALES.map((k) => `<button type="button" data-k="${k}" aria-pressed="${k === state.k}">×${k}</button>`).join('')}</div></div>
+        <p class="sub">주재료</p>${ingList(d.main)}
+        ${d.sauce.length ? `<p class="sub">양념·곁들임</p>${ingList(d.sauce)}` : ''}
+      </div>
+      <div>
+        <div class="sec-h"><h3>만드는 법</h3></div>
+        <ol class="steps">${d.steps.map((s) => `<li>${s}</li>`).join('')}</ol>
+      </div>
+    </div>
+    <p class="note">${state.k === 1 ? '반찬통 1개 기준' : `${state.k}배 분량`}. 양념은 80%만 넣고 맛본 뒤 채우세요.</p>`;
+}
+function syncFromHash() {
+  const d = byId(location.hash.slice(1));
+  state.open = d ? d.id : null;
+  $('page').classList.toggle('open', Boolean(d));
+  document.body.style.overflow = d ? 'hidden' : '';
+  if (d) { renderPage(); $('page').scrollTop = 0; $('back').focus({ preventScroll: true }); }
+  else state.fromList = false;
+}
+function openDish(id) { state.fromList = true; location.hash = id; }
+function closePage() {
+  if (state.fromList) history.back();
+  else { history.replaceState(null, '', location.pathname + location.search); syncFromHash(); }
+}
+
+/* ───────── 이벤트 ───────── */
+$('main').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const id = b.closest('[data-id]').dataset.id;
+  ({ open: openDish, o: toggleO, x: toTrash, restore })[b.dataset.act](id);
+});
+$('back').addEventListener('click', closePage);
+$('q').addEventListener('input', renderList);
+$('chips').addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) document.getElementById(b.dataset.go)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
+$('page-o').addEventListener('click', () => toggleO(state.open));
+$('page-x').addEventListener('click', () => (state.marks[state.open] === 'x' ? restore(state.open) : toTrash(state.open)));
+$('sheet').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) { state.k = Number(b.dataset.k); save(); renderPage(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.open) closePage(); });
+addEventListener('hashchange', syncFromHash);
+
+renderList(); syncFromHash();
+window.__banchan = { D, qty, state };
+}
+</script>
+</body>
+</html>

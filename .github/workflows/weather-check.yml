@@ -1,0 +1,21 @@
+name: 날씨 API 확인(임시)
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/weather-check.yml"]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -s "https://api.open-meteo.com/v1/forecast?latitude=37.57,35.18&longitude=126.98,128.89&current=temperature_2m,precipitation,rain,showers,snowfall,snow_depth,weather_code&hourly=precipitation,snowfall,precipitation_probability,weather_code,temperature_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=7" > om.json
+          python3 -c "
+          import json;d=json.load(open('om.json'));print(type(d).__name__, len(d) if isinstance(d,list) else '')
+          x=d[0] if isinstance(d,list) else d
+          print({k:(v if k!='hourly' and k!='daily' else list(v)) for k,v in x.items()})
+          print('hourly len',len(x['hourly']['time']),x['hourly']['time'][:2]);print('daily',x['daily']['time'])"
+          curl -s -I "https://api.open-meteo.com/v1/forecast?latitude=37.57&longitude=126.98&current=temperature_2m" | grep -i "access-control"
+          curl -s "https://api.rainviewer.com/public/weather-maps.json" | head -c 900; echo
+          curl -s -I "https://api.rainviewer.com/public/weather-maps.json" | grep -i "access-control"
+          P=$(curl -s https://api.rainviewer.com/public/weather-maps.json | python3 -c "import json,sys;d=json.load(sys.stdin);print(d['host']+d['radar']['past'][-1]['path'])")
+          for z in "6/54/24" "7/109/49" "8/218/99"; do echo "$z $(curl -s -o t.png -w '%{http_code} %{content_type} %{size_download}' $P/256/$z/2/1_1.png)"; done

@@ -41,6 +41,9 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--rain); out
   @media (max-width: 860px) { .top { grid-template-columns: minmax(0, 1fr) } }
   .modes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px }
   #map { height: min(68vh, 620px); min-height: 380px; border-radius: 12px; z-index: 0 }
+  @media (max-width: 600px) { #map { height: min(125vw, 70vh); min-height: 0 } }   /* 폰: 한반도 비율에 맞춰 덜 길게 */
+  .night .basemap { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) }   /* OSM은 밤 지도가 없어 뒤집어 씀 */
+  .leaflet-control-attribution { font-size: 11px }
   .radar { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap }
   .radar input { flex: 1 1 160px; accent-color: var(--rain) }
   .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; color: var(--muted); margin-top: 8px }
@@ -106,7 +109,7 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--rain); out
     <div class="scroll"><table class="days num"><thead><tr><th>날짜</th><th>날씨</th><th>최고/최저</th><th>강수</th><th>적설</th><th>확률</th></tr></thead><tbody id="days"></tbody></table></div>
   </section>
 
-  <p class="muted" style="margin-top:16px">레이더: <a href="https://www.rainviewer.com/">Weather data by RainViewer</a> (실제 관측, 10분 간격, 지난 2시간). 도시별 숫자: <a href="https://open-meteo.com/">Open-Meteo</a> 예보 모델 값이라 실제 관측과 다를 수 있습니다. 지도: © OpenStreetMap, © CARTO. 15분마다 자동으로 새로 받습니다(레이더 5분).</p>
+  <p class="muted" style="margin-top:16px">레이더: <a href="https://www.rainviewer.com/">Weather data by RainViewer</a> (실제 관측, 10분 간격, 지난 2시간). 도시별 숫자: <a href="https://open-meteo.com/">Open-Meteo</a> 예보 모델 값이라 실제 관측과 다를 수 있습니다. 지도: © OpenStreetMap. 15분마다 자동으로 새로 받습니다(레이더 5분).</p>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -180,9 +183,12 @@ const state = { mode: MODES[saved.mode] ? saved.mode : 'now', city: saved.city |
 
 /* ── 지도 ── */
 const KOREA = [[33.1, 124.6], [38.7, 131.0]];   // 백령도·제주·울릉도까지
-const map = L.map('map', { zoomControl: true, attributionControl: false, minZoom: 5, maxZoom: 10, zoomSnap: 0.25 }).fitBounds(KOREA, { padding: [8, 8] });
+const map = L.map('map', { zoomControl: true, minZoom: 5, maxZoom: 10, zoomSnap: 0.25 }).fitBounds(KOREA, { padding: [8, 8] });
+map.attributionControl.setPrefix(false);
 const dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark';
-L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? 'dark_all' : 'light_all'}/{z}/{x}/{y}{r}.png`, { subdomains: 'abcd', maxZoom: 10 }).addTo(map);
+// 배경 지도: OpenStreetMap (키 없음, 표기 필수). CARTO는 2026년부터 키 없이 쓰면 'API KEY REQUIRED'가 찍혀 바꿨다.
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 10, className: 'basemap', attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+if (dark) $('map').classList.add('night');
 const pins = L.layerGroup().addTo(map);
 let radarLayer = null;
 

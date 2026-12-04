@@ -10,6 +10,7 @@
 데이터 — 페이지가 열릴 때 업비트(일봉)와 mempool.space(블록 높이)를 직접 받는다.
   실패하면 data/prices.json 의 btc (GitHub Actions가 매일 저장)를 쓴다.
   블록 높이를 못 받으면 마지막 저장값에서 평균 블록 시간으로 추정한다.
+  반감기·매수 예상일은 '지난 반감기 이후 평균 블록 시간'으로 계산한다(최근 2주 평균은 채굴 속도 변화에 흔들림).
 
 숫자를 바꾸려면 아래 BTC 설정만 고치면 된다.
 */
@@ -224,7 +225,7 @@ function renderSignal() {
     ['120일선', `${won(ma)} (종가 대비 ${pct(closes[i] / ma - 1)})`],
     ['30일 전 종가', `${won(ago)} (30일 수익률 ${pct(closes[i] / ago - 1)})`],
     ['블록 높이', `${chain.height.toLocaleString('ko-KR')}${chain.live ? '' : ' (추정)'}`],
-    ['평균 블록 시간', `${(chain.avgBlockMs / 60000).toFixed(2)}분`],
+    ['평균 블록 시간 (지난 반감기 이후)', `${(chain.avgBlockMs / 60000).toFixed(2)}분`],
     ['다음 반감기', `블록 ${c.nextHeight.toLocaleString('ko-KR')} · 예상 ${kstDay(c.halvingEta)}`],
     ['지난 반감기', `${c.prevDay}${prevEstimated ? ' (추정)' : ''}`],
   ]);
@@ -296,6 +297,9 @@ async function start() {
   if (!chain) throw new Error('블록 높이를 받지 못했습니다');
   const prevHeight = Math.floor(chain.height / BTC.halvingBlocks) * BTC.halvingBlocks;
   const prev = await prevHalvingDay(prevHeight, chain, now);
+  // 1년 넘게 앞을 내다보므로 최근 2주 평균(채굴 속도 일시 변화에 흔들림) 대신 지난 반감기 이후 평균 블록 시간을 쓴다
+  const mined = chain.height - prevHeight;
+  if (mined >= 2016 && !prev.estimated) chain.avgBlockMs = (now - Date.parse(`${prev.day}T00:00:00Z`)) / mined;
   const dates = series.map(([d]) => d), closes = series.map(([, p]) => p);
   const last = dates.at(-1);
   view = {

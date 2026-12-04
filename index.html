@@ -239,11 +239,79 @@ const $ = (id) => document.getElementById(id);
 const pct = (v, d = 0) => `${(v * 100).toFixed(d)}%`;
 const usd = (v) => `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/* ───────────── 데이터: GitHub Actions가 매일 갱신 ───────────── */
+/* ───────────── 데이터 ─────────────
+   1) data/prices.json (GitHub Actions가 갱신. 단, GitHub 예약 실행은 보장되지 않는다)
+   2) 페이지를 열 때마다 원본 공개 CSV를 브라우저가 직접 받아, 더 최신이면 그걸 쓴다.
+      → Actions가 안 돌아도 원본이 갱신되면 신호가 최신이 된다. 출처는 scripts/update_prices.py 의 github 출처와 같다. */
+const LIVE = {
+  main: {
+    name: 'github.com/culolom/culolom-backtest',
+    files: { QQQ: ['https://raw.githubusercontent.com/culolom/culolom-backtest/HEAD/data/QQQ.csv', '1999-03-10'],
+      TQQQ: ['https://raw.githubusercontent.com/culolom/culolom-backtest/HEAD/data/TQQQ.csv', '2024-01-01'],
+      SGOV: ['https://raw.githubusercontent.com/culolom/culolom-backtest/HEAD/data/SGOV.csv', '2024-01-01'] },
+    minRows: { QQQ: 6000 },
+  },
+  sox: {
+    name: 'github.com/yennanliu/finance_data',
+    files: { SOXX: ['https://raw.githubusercontent.com/yennanliu/finance_data/HEAD/data/prices/soxx.csv', '2024-01-01'] },
+    minRows: { SOXX: 400 },
+  },
+  timeoutMs: 12000,
+};
+
 async function loadData() {
   const res = await fetch(`data/prices.json?t=${Date.now()}`, { cache: 'no-store' });
   if (!res.ok) throw new Error(`가격 파일 응답 ${res.status}`);
   return res.json();
+}
+
+/** 파이썬 round(c, 4)와 같은 값: 딱 절반(예: 78.90625)이면 짝수 쪽, 나머지는 10진 반올림 */
+function round4(c) {
+  const s = c * 1e4, f = Math.floor(s);
+  return s - f === 0.5 ? (f % 2 === 0 ? f : f + 1) / 1e4 : Number(c.toFixed(4));
+}
+
+/** CSV(Date,Close / date,close) → [[날짜, 종가]] (start 이후) */
+function parseCsv(text, start) {
+  const lines = text.trim().split(/\r?\n/), head = lines[0].toLowerCase().split(',');
+  const di = head.indexOf('date'), ci = head.indexOf('close');
+  if (di < 0 || ci < 0) throw new Error('CSV 머리글 없음');
+  const out = [];
+  for (const line of lines.slice(1)) {
+    const f = line.split(','), d = (f[di] || '').slice(0, 10), c = Number(f[ci]);
+    if (d >= start && f[ci] !== '' && Number.isFinite(c) && c > 0) out.push([d, round4(c)]);
+  }
+  return out.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+}
+
+/** 한 묶음을 원본에서 받는다. 검증 실패·네트워크 오류면 null */
+async function fetchGroup(g) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), LIVE.timeoutMs);
+  try {
+    const entries = await Promise.all(Object.entries(g.files).map(async ([t, [url, start]]) => {
+      const res = await fetch(url, { cache: 'no-store', signal: ctl.signal });
+      if (!res.ok) throw new Error(`${t} ${res.status}`);
+      return [t, parseCsv(await res.text(), start)];
+    }));
+    const out = Object.fromEntries(entries);
+    for (const [t, rows] of entries) if (rows.length < (g.minRows[t] || 1)) return null;
+    if (new Set(entries.map(([, r]) => r.at(-1)[0])).size !== 1) return null;   // 종목별 마지막 날짜가 같아야
+    return out;
+  } catch { return null; } finally { clearTimeout(timer); }
+}
+
+/** 원본이 더 최신이면 바꾼 새 data, 아니면 null */
+async function freshen(data) {
+  const [main, sox] = await Promise.all([fetchGroup(LIVE.main), fetchGroup(LIVE.sox)]);
+  let next = null;
+  if (main && main.QQQ.at(-1)[0] > (data.QQQ?.at(-1)?.[0] || '')) {
+    next = { ...data, QQQ: main.QQQ, TQQQ: main.TQQQ, SGOV: main.SGOV, source: `${LIVE.main.name} (페이지가 직접 받음)` };
+  }
+  const soxLast = data.sox?.prices?.at(-1)?.[0] || '';
+  if (sox && sox.SOXX.at(-1)[0] > soxLast) {
+    next = { ...(next || data), sox: { ticker: 'SOXX', source: `${LIVE.sox.name} (페이지가 직접 받음)`, prices: sox.SOXX } };
+  }
+  return next;
 }
 
 /* ───────────── 계산 ───────────── */
@@ -364,7 +432,7 @@ function render(data) {
   renderKids(dates, closes);
   applyStale();
   renderIrp();
-  $('source').textContent = `가격 출처: ${data.source}. 매일 아침 GitHub Actions가 자동 갱신.`;
+  $('source').textContent = `가격 출처: ${data.source}. 페이지를 열 때 원본에서 최신 종가를 직접 확인합니다.`;
 }
 
 /* ───────────── 내 계좌 → 주문 ─────────────
@@ -670,9 +738,9 @@ for (const k of IRP.keys) {
   $(`i-${k}`).addEventListener('input', () => { irp[k] = Math.max(0, Number($(`i-${k}`).value) || 0); saveIrp(); renderIrp(); });
 }
 $('irp-done').addEventListener('click', markIrpDone);
-loadData().then(render).catch((e) => { $('error').hidden = false; $('error').textContent = `데이터를 불러오지 못했습니다: ${e.message}. 잠시 뒤 새로고침 해 주세요.`; });
+loadData().then((data) => { render(data); return freshen(data).then((next) => next && render(next)); }).catch((e) => { $('error').hidden = false; $('error').textContent = `데이터를 불러오지 못했습니다: ${e.message}. 잠시 뒤 새로고침 해 주세요.`; });
 
-window.__signal = { computeSignals, todoText, plan, yearBand, irpPlan, kidsSignal, missingWeekdays };   // 자동 검증용
+window.__signal = { computeSignals, todoText, plan, yearBand, irpPlan, kidsSignal, missingWeekdays, parseCsv, freshen };   // 자동 검증용
 })();
 </script>
 </body>

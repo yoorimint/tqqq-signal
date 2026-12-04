@@ -96,6 +96,16 @@ details[open] summary::after { content: "접기"; }
 .legend i { display: inline-block; width: 12px; height: 3px; vertical-align: middle; margin-right: 4px; }
 ol { margin: 12px 0 0; padding-left: 20px; font-size: 15px; display: flex; flex-direction: column; gap: 4px; }
 .note { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+
+/* ⑦ 비트코인 매수·매도 조건 */
+.rules { margin: 0 0 4px; }
+.rule { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.rule:last-child { border-bottom: 0; }
+.rule b { display: block; font-size: 16px; }
+.rule span { display: block; font-size: 15px; color: var(--muted); }
+.rule.now b { color: var(--go); }
+.change { margin: 8px 0 0; font-size: 16px; font-weight: 800; color: var(--buy); }
+.change:empty { display: none; }
 #error { color: var(--buy); font-weight: 700; margin: 0; }
 </style>
 </head>
@@ -183,6 +193,46 @@ ol { margin: 12px 0 0; padding-left: 20px; font-size: 15px; display: flex; flex-
     <p class="next num" id="kids-daily" style="margin-top:14px">–</p>
     <div class="facts num" id="kids-facts"></div>
     <p class="note">나스닥(QQQ) 종가 기준. 매일 적립: 120일선 위 2,500원 · 아래 5,000원. 추가매수: 최근 1년(252거래일) 최고가보다 20% 이상 낮게 마감한 날이 그 달에 있으면, 그 달에 한 번 아이당 10만 원. 1999~2026 과거 데이터 17년 적립 시뮬레이션(중간값): 추가로 넣은 돈이 약 30배, 하락장에서만 켜져 17년 중 약 28개월. 2006년 이전 QLD는 나스닥 2배 합성값, 환율·세금 제외, 미래 보장 아님. 미성년 자녀 증여 비과세는 10년간 2천만 원까지라 넣은 금액을 기록해 두세요.</p>
+  </section>
+
+  <section class="card" id="btc-card" style="--state: var(--wait)">
+    <h2>비트코인 · 추세 반 + 사이클 반</h2>
+    <p class="muted num" id="b-asof">불러오는 중…</p>
+    <p id="b-error" class="change" hidden></p>
+    <p class="stale" id="b-stale" hidden></p>
+    <div class="mini">
+      <div class="lamp" aria-hidden="true"></div>
+      <div>
+        <p class="headline" id="b-headline">–</p>
+        <p class="split" id="b-split" style="margin-top:2px;font-size:15px"></p>
+      </div>
+    </div>
+    <p class="change" id="b-change"></p>
+
+    <h2 style="margin-top:16px">오늘 할 일</h2>
+    <p class="todo" id="b-todo">–</p>
+    <ol class="orders num" id="b-orders"></ol>
+    <button class="done" id="b-done" type="button" hidden>이대로 매매 완료</button>
+    <p class="note num" id="b-note"></p>
+
+    <h2 style="margin-top:16px">매수</h2>
+    <div class="rules num" id="b-buy"></div>
+    <h2 style="margin-top:12px">매도</h2>
+    <div class="rules num" id="b-sell"></div>
+
+    <h2 style="margin-top:16px">이 전략 계좌 (이 폰에만 저장)</h2>
+    <div class="acct">
+      <label>BTC 보유 (개)<input id="b-qty" type="number" inputmode="decimal" min="0" step="any" value="0"></label>
+      <label>현금 · 새로 넣은 돈 (원)<input id="b-cash" type="number" inputmode="numeric" min="0" step="1000" value="0"></label>
+    </div>
+    <p class="status num" id="b-status"></p>
+
+    <details style="margin-top:14px">
+      <summary>숫자 자세히</summary>
+      <div class="facts num" id="b-facts"></div>
+      <p class="note" id="b-source"></p>
+    </details>
+    <p class="note">자금을 반으로 나눠 따로 움직입니다. 추세 몫: 업비트 일봉(한국 오전 9시 마감) 종가가 120일선 위이고 30일 전 종가보다 높으면 보유. 사이클 몫: 다음 반감기 52,560블록(약 1년) 전부터 보유하고 반감기 18개월 뒤 매도, 그 사이 가격이 빠져도 팔지 않음. 2016~2026 백테스트(달러 가격, 사이클 매수는 반감기 12개월 전 날짜 기준): 연복리 86.6%, 최대낙폭 −52% / 2021년 이후 연 42.1%, −37%. 사이클 규칙은 지난 고점들을 보고 만들어진 규칙이라 백테스트가 실제보다 좋게 나왔을 수 있고, 반감기는 지금까지 네 번뿐입니다. 김치 프리미엄·세금 미반영, 미래 보장 아님.</p>
   </section>
 
   <section class="card">
@@ -743,5 +793,6 @@ loadData().then((data) => { render(data); return freshen(data).then((next) => ne
 window.__signal = { computeSignals, todoText, plan, yearBand, irpPlan, kidsSignal, missingWeekdays, parseCsv, freshen };   // 자동 검증용
 })();
 </script>
+<script src="btc.js"></script>
 </body>
 </html>

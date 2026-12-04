@@ -1,8 +1,9 @@
 """가격을 받아 data/prices.json을 만든다. GitHub Actions가 매일 실행한다.
 
-묶음 두 개를 따로 갱신한다.
+묶음 세 개를 따로 갱신한다.
 - main: QQQ·TQQQ·SGOV (TQQQ 신호판)
 - sox : SOXX (IRP 필반 연봉 신호)
+- btc : 업비트 KRW-BTC 일봉 + 비트코인 블록 높이 (BTC 추세+사이클 신호, btc.js)
 
 묶음마다 두 출처(야후 파이낸스, 공개 GitHub 가격 파일)를 모두 받아 마지막 날짜가 가장 최신인 쪽을 쓴다.
 - 새 날짜가 없으면(휴장·출처 지연) 그 묶음은 그대로 두고 다음 실행이 다시 시도한다.
@@ -38,6 +39,47 @@ GROUPS = {
         "min_rows": {"SOXX": 400},       # 2024년부터면 약 730거래일
     },
 }
+
+
+BTC = {
+    "candles": "https://api.upbit.com/v1/candles/days?market=KRW-BTC&count=200",
+    "tip": "https://mempool.space/api/blocks/tip/height",
+    "difficulty": "https://mempool.space/api/v1/difficulty-adjustment",
+    "stale_days": 2,   # 마지막 완성 일봉 다음 날부터 오늘 전날까지 빠진 날이 이만큼이면 '멈춤' (코인은 주말에도 거래)
+}
+
+
+def get(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "tqqq-signal", "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return resp.read().decode("utf-8")
+
+
+def parse_upbit(candles, today):
+    """업비트 일봉(최신순) → 완성된 일봉 [[날짜(UTC 0시 = 한국 9시 시작), 종가]] 오래된 순 + 지금 가격.
+    오늘(UTC) 날짜 봉은 아직 진행 중이라 신호 계산에서 뺀다."""
+    rows = sorted((c["candle_date_time_utc"][:10], float(c["trade_price"])) for c in candles)
+    done = [[d, p] for d, p in rows if d < today]
+    return done, rows[-1][1]
+
+
+def fetch_btc(today):
+    candles, price = parse_upbit(json.loads(get(BTC["candles"])), today)
+    if len(candles) < 151:
+        raise ValueError(f"BTC 완성 일봉 부족: {len(candles)}")
+    chain = None
+    try:
+        avg = json.loads(get(BTC["difficulty"])).get("timeAvg")
+        chain = {"height": int(get(BTC["tip"]).strip()), "avgBlockMs": float(avg) if avg else 600000.0,
+                 "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    except Exception as exc:  # 블록 높이는 페이지가 추정으로 대신할 수 있다
+        print(f"[btc] 참고: 블록 높이 실패: {exc}")
+    return {"source": "업비트 KRW-BTC 일봉", "candles": candles, "price": price, "chain": chain}
+
+
+def missing_days(last_day, today):
+    """last_day 다음 날부터 today 전날까지의 날 수 (주말 포함)"""
+    return max(0, (date.fromisoformat(str(today)) - date.fromisoformat(last_day)).days - 1)
 
 
 def rows_from_csv(url, start):
@@ -110,9 +152,13 @@ def missing_weekdays(last_day, today):
 
 
 def stale_groups(data, today):
-    """갱신이 멈춘 묶음 이름과 마지막 날짜"""
+    """갱신이 멈춘 묶음 이름과 마지막 날짜. btc는 저장된 적이 있을 때만 검사한다."""
     lasts = {"main": (data.get("QQQ") or [[None]])[-1][0], "sox": ((data.get("sox") or {}).get("prices") or [[None]])[-1][0]}
-    return {k: v for k, v in lasts.items() if v is None or missing_weekdays(v, today) >= STALE_WEEKDAYS}
+    out = {k: v for k, v in lasts.items() if v is None or missing_weekdays(v, today) >= STALE_WEEKDAYS}
+    btc_last = ((data.get("btc") or {}).get("candles") or [[None]])[-1][0]
+    if "btc" in data and (btc_last is None or missing_days(btc_last, today) >= BTC["stale_days"]):
+        out["btc"] = btc_last
+    return out
 
 
 def main():
@@ -146,6 +192,21 @@ def main():
         else:
             print(f"[sox] 새 날짜 없음 (받은 {last}, 기존 {old_last})")
 
+    try:
+        btc = fetch_btc(datetime.now(timezone.utc).date().isoformat())
+        old_btc = old.get("btc") or {}
+        if not btc["chain"]:
+            btc["chain"] = old_btc.get("chain")          # 블록 높이만 실패했으면 이전 값 유지
+        if btc["candles"][-1][0] > (old_btc.get("candles") or [[""]])[-1][0] or btc["chain"] != old_btc.get("chain"):
+            new["btc"] = {**btc, "updated": now}
+            changed = True
+            print(f"[btc] 저장: {btc['candles'][-1][0]}, 블록 {(btc['chain'] or {}).get('height')}")
+        else:
+            print("[btc] 새 날짜 없음")
+    except Exception as exc:
+        print(f"[btc] 실패: {exc}")
+        failed.append("btc")
+
     if changed:
         OUT.parent.mkdir(parents=True, exist_ok=True)
         OUT.write_text(json.dumps(new, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -154,7 +215,7 @@ def main():
         problems.append(f"출처가 모두 실패한 묶음: {', '.join(failed)} → 그 묶음은 기존 값 유지")
     stale = stale_groups(new, datetime.now(timezone.utc).date())
     if stale:
-        problems.append(f"가격 갱신 멈춤(평일 {STALE_WEEKDAYS}일 이상): {stale}")
+        problems.append(f"가격 갱신 멈춤(주식 평일 {STALE_WEEKDAYS}일·코인 {BTC['stale_days']}일 이상): {stale}")
     if problems:
         sys.exit(" / ".join(problems))
 

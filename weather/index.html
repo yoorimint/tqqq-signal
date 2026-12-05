@@ -24,6 +24,9 @@ button, select { font: inherit; font-size: 15px; min-height: 40px; border-radius
 button[aria-pressed=true] { background: var(--ink); color: var(--card); border-color: var(--ink) }
 button:focus-visible, select:focus-visible { outline: 3px solid var(--rain); outline-offset: 2px }
 .num { font-variant-numeric: tabular-nums }
+.asofrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between }
+.asofrow p { margin: 0 }
+.warn { color: #d93025 !important; font-weight: 700 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
 </style>
 <link rel="preconnect" href="https://fonts.gstatic.com">
@@ -33,7 +36,7 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--rain); out
 <main>
   <header>
     <h1 id="headline">전국 비·눈 지도</h1>
-    <p class="muted num" id="asof">불러오는 중…</p>
+    <div class="asofrow"><p class="muted num" id="asof">불러오는 중…</p><button type="button" id="reload">↻ 새로고침</button></div>
   </header>
 
   <style>
@@ -163,7 +166,8 @@ function summarize(name, o) {
   let kind = 'dry';
   if (snow > 0 && rain > 0) kind = 'mix'; else if (snow > 0 || snowCode(cur.weather_code)) kind = 'snow'; else if (rain > 0 || (cur.precipitation || 0) > 0 || wetCode(cur.weather_code)) kind = 'rain';
   const amount = kind === 'snow' ? snow : (cur.precipitation || 0);
-  const label = kind === 'dry' ? '' : kind === 'snow' ? `눈 ${fix(snow)}cm` : `${KIND[kind]} ${fix(cur.precipitation || 0)}mm`;
+  const p = cur.precipitation || 0;
+  const label = kind === 'dry' ? '' : kind === 'snow' ? (snow < 0.1 ? '약한 눈' : `눈 ${fix(snow)}cm`) : p < 0.1 ? `약한 ${KIND[kind]}` : `${KIND[kind]} ${fix(p)}mm`;
   const start = Math.max(0, h.time.indexOf(cur.time.slice(0, 13) + ':00'));
   const slice = (k, n) => h[k].slice(start, start + n).map((v) => v ?? 0);
   const p24 = slice('precipitation', 24), s24 = slice('snowfall', 24);
@@ -179,7 +183,7 @@ function summarize(name, o) {
 
 /* ── 상태 ── */
 const saved = load();
-const state = { mode: MODES[saved.mode] ? saved.mode : 'now', city: saved.city || '서울', cities: [], frames: [], frame: 0, playing: null };
+const state = { mode: MODES[saved.mode] ? saved.mode : 'now', city: saved.city || '서울', cities: [], frames: [], frame: 0, playing: null, wxAt: 0, radarAt: 0, loading: { wx: false, radar: false } };
 
 /* ── 지도 ── */
 const KOREA = [[33.1, 124.6], [38.7, 131.0]];   // 백령도·제주·울릉도까지
@@ -268,8 +272,10 @@ async function loadWeather() {
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,precipitation_probability_max',
     timezone: 'Asia/Seoul', forecast_days: '7',
   });
+  if (state.loading.wx) return;
+  state.loading.wx = true;
   try {
-    const res = await fetch(`https://api.open-meteo.com/v1/forecast?${q}`);
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?${q}`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     const arr = Array.isArray(data) ? data : [data];
@@ -278,24 +284,41 @@ async function loadWeather() {
     const snow = wet.filter((c) => c.now.kind !== 'rain').length;
     $('headline').textContent = !wet.length ? '지금 전국에 비·눈 소식 없음' : snow ? `지금 ${wet.length}곳 비·눈 (눈 ${snow}곳)` : `지금 ${wet.length}곳에 비`;
     const t = state.cities[0]?.now.time || '';
+    $('asof').classList.remove('warn');
     $('asof').textContent = `예보 모델 ${t.slice(5, 10).replace('-', '/')} ${t.slice(11, 16)} 기준 · 받은 시각 ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}`;
+    state.wxAt = Date.now();
     render();
   } catch (e) {
     $('asof').textContent = `날씨를 받지 못했습니다 (${e.message}). ${state.cities.length ? '이전 값을 보여 줍니다. ' : ''}잠시 뒤 자동으로 다시 시도합니다.`;
+  } finally { state.loading.wx = false; }
+}
+
+/** 자료가 오래됐으면 화면에 바로 알린다(받기에 실패했거나 레이더 제공처가 늦을 때) */
+function ageLabels() {
+  const f = state.frames.at(-1);
+  if (f) {
+    const min = Math.round((Date.now() / 1000 - f.time) / 60);
+    const el = $('frame-time');
+    el.classList.toggle('warn', min > 40);
+    if (min > 40 && state.frame === state.frames.length - 1) el.textContent = `레이더가 ${min >= 120 ? `${Math.round(min / 60)}시간` : `${min}분`} 전 자료입니다. 새로고침을 눌러 주세요.`;
   }
+  if (state.wxAt && Date.now() - state.wxAt > 2 * WX_MS) $('asof').classList.add('warn');
 }
 
 async function loadRadar() {
+  if (state.loading.radar) return;
+  state.loading.radar = true;
   try {
-    const res = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+    const res = await fetch('https://api.rainviewer.com/public/weather-maps.json', { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const d = await res.json();
     state.frames = (d.radar?.past || []).map((f) => ({ time: f.time, url: `${d.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png` }));
     $('frame').max = Math.max(0, state.frames.length - 1);
+    state.radarAt = Date.now();
     showFrame(state.frames.length - 1);
   } catch (e) {
-    $('frame-time').textContent = `레이더를 받지 못했습니다 (${e.message})`;
-  }
+    $('frame-time').textContent = `레이더를 받지 못했습니다 (${e.message}). 잠시 뒤 다시 시도합니다.`;
+  } finally { state.loading.radar = false; }
 }
 function showFrame(i) {
   const f = state.frames[i];
@@ -305,7 +328,9 @@ function showFrame(i) {
   if (radarLayer) { const old = radarLayer; next.once('load', () => map.removeLayer(old)); setTimeout(() => map.hasLayer(old) && map.removeLayer(old), 1500); }
   radarLayer = next;
   const t = new Date(f.time * 1000);
+  $('frame-time').classList.remove('warn');
   $('frame-time').textContent = `레이더 ${t.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}${i === state.frames.length - 1 ? ' (최신)' : ''}`;
+  if (i === state.frames.length - 1) ageLabels();
 }
 function togglePlay() {
   const btn = $('play');
@@ -328,13 +353,21 @@ document.querySelectorAll('[data-mode]').forEach((b) => {
 });
 $('frame').addEventListener('input', (e) => showFrame(Number(e.target.value)));
 $('play').addEventListener('click', togglePlay);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastWx > WX_MS) refresh(); });
 
-let lastWx = 0;
-function refresh() { lastWx = Date.now(); loadWeather(); loadRadar(); }
-refresh();
-setInterval(() => { if (!document.hidden) loadWeather(); lastWx = Date.now(); }, WX_MS);
-setInterval(() => { if (!document.hidden && !state.playing) loadRadar(); }, RADAR_MS);
+/* 새로 받기: '마지막으로 성공한 시각'을 기준으로 판단한다.
+   폰은 화면을 끄거나 다른 앱을 보면 타이머가 멈추므로, 화면에 돌아올 때(visibilitychange·pageshow·focus)와
+   1분마다 확인해 오래됐으면 즉시 다시 받는다. */
+function refreshIfStale(force) {
+  if (document.hidden) return;
+  const now = Date.now();
+  if (force || now - state.wxAt > WX_MS) loadWeather();
+  if (force || (now - state.radarAt > RADAR_MS && !state.playing)) loadRadar();
+}
+for (const ev of ['pageshow', 'focus', 'online']) addEventListener(ev, () => refreshIfStale(false));
+document.addEventListener('visibilitychange', () => refreshIfStale(false));
+$('reload').addEventListener('click', () => refreshIfStale(true));
+setInterval(() => { refreshIfStale(false); ageLabels(); }, 60e3);
+refreshIfStale(true);
 window.__weather = { summarize, state };
 }
 </script>

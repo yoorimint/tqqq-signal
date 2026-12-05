@@ -104,6 +104,11 @@ ol { margin: 12px 0 0; padding-left: 20px; font-size: 15px; display: flex; flex-
 .rule b { display: block; font-size: 16px; }
 .rule span { display: block; font-size: 15px; color: var(--muted); }
 .rule.now b { color: var(--go); }
+.btodo { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.btodo:last-child { border-bottom: 0; }
+.btodo .who { font-size: 15px; color: var(--muted); font-weight: 700; }
+.btodo .todo { margin-top: 2px; }
+.btodo .orders { margin-top: 8px; }
 .change { margin: 8px 0 0; font-size: 16px; font-weight: 800; color: var(--buy); }
 .change:empty { display: none; }
 #error { color: var(--buy); font-weight: 700; margin: 0; }
@@ -210,20 +215,20 @@ ol { margin: 12px 0 0; padding-left: 20px; font-size: 15px; display: flex; flex-
     <p class="change" id="b-change"></p>
 
     <h2 style="margin-top:16px">오늘 할 일</h2>
-    <p class="todo" id="b-todo">–</p>
-    <ol class="orders num" id="b-orders"></ol>
-    <button class="done" id="b-done" type="button" hidden>이대로 매매 완료</button>
-    <p class="note num" id="b-note"></p>
+    <div class="todos num" id="b-todos"></div>
 
     <h2 style="margin-top:16px">매수</h2>
     <div class="rules num" id="b-buy"></div>
     <h2 style="margin-top:12px">매도</h2>
     <div class="rules num" id="b-sell"></div>
 
-    <h2 style="margin-top:16px">이 전략 계좌 (이 폰에만 저장)</h2>
+    <h2 style="margin-top:16px">내 계좌 2개 (이 폰에만 저장)</h2>
+    <p class="note" style="margin:0 0 8px">각 계좌에 쓸 현금을 넣으면 됩니다. 사고팔면 '저장'을 누르세요. BTC 수량과 현금이 자동으로 바뀝니다. 실제 체결 수량이 다르면 직접 고쳐도 됩니다.</p>
     <div class="acct">
-      <label>BTC 보유 (개)<input id="b-qty" type="number" inputmode="decimal" min="0" step="any" value="0"></label>
-      <label>현금 · 새로 넣은 돈 (원)<input id="b-cash" type="number" inputmode="numeric" min="0" step="1000" value="0"></label>
+      <label>추세 계좌 현금 (원)<input id="b-trend-cash" type="number" inputmode="numeric" min="0" step="1000" value="0"></label>
+      <label>추세 계좌 BTC (개)<input id="b-trend-btc" type="number" inputmode="decimal" min="0" step="any" value="0"></label>
+      <label>사이클 계좌 현금 (원)<input id="b-cycle-cash" type="number" inputmode="numeric" min="0" step="1000" value="0"></label>
+      <label>사이클 계좌 BTC (개)<input id="b-cycle-btc" type="number" inputmode="decimal" min="0" step="any" value="0"></label>
     </div>
     <p class="status num" id="b-status"></p>
 
@@ -232,7 +237,7 @@ ol { margin: 12px 0 0; padding-left: 20px; font-size: 15px; display: flex; flex-
       <div class="facts num" id="b-facts"></div>
       <p class="note" id="b-source"></p>
     </details>
-    <p class="note">자금을 반으로 나눠 따로 움직입니다. 추세 몫: 업비트 일봉(한국 오전 9시 마감) 종가가 120일선 위이고 30일 전 종가보다 높으면 보유. 사이클 몫: 다음 반감기 52,560블록(약 1년) 전부터 보유하고 반감기 18개월 뒤 매도, 그 사이 가격이 빠져도 팔지 않음. 2016~2026 백테스트(달러 가격, 사이클 매수는 반감기 12개월 전 날짜 기준): 연복리 86.6%, 최대낙폭 −52% / 2021년 이후 연 42.1%, −37%. 사이클 규칙은 지난 고점들을 보고 만들어진 규칙이라 백테스트가 실제보다 좋게 나왔을 수 있고, 반감기는 지금까지 네 번뿐입니다. 김치 프리미엄·세금 미반영, 미래 보장 아님.</p>
+    <p class="note">계좌 두 개가 각자 자기 신호만 따릅니다. 추세 계좌: 업비트 일봉(한국 오전 9시 마감) 종가가 120일선 위이고 30일 전 종가보다 높으면 보유. 사이클 계좌: 다음 반감기 52,560블록(약 1년) 전부터 보유하고 반감기 18개월 뒤 매도, 그 사이 가격이 빠져도 팔지 않음. 두 계좌에 같은 돈을 넣었을 때 2016~2026 백테스트(달러 가격, 사이클 매수는 반감기 12개월 전 날짜 기준): 연복리 86.6%, 최대낙폭 −52% / 2021년 이후 연 42.1%, −37%. 사이클 규칙은 지난 고점들을 보고 만들어진 규칙이라 백테스트가 실제보다 좋게 나왔을 수 있고, 반감기는 지금까지 네 번뿐입니다. 김치 프리미엄·세금 미반영, 미래 보장 아님.</p>
   </section>
 
   <section class="card">

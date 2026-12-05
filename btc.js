@@ -1,11 +1,12 @@
 /* 비트코인 추세+사이클 반반 신호 (index.html의 '비트코인' 카드)
 
-규칙 — 자금을 반으로 나눠 각 몫이 따로 움직인다.
-  추세 몫 50%  : 업비트 일봉 종가가 120일선 위이고 30일 전 종가보다 높으면 보유, 아니면 현금.
+규칙 — 계좌를 두 개로 나눠 각 계좌가 자기 신호만 따른다.
+  추세 계좌    : 업비트 일봉 종가가 120일선 위이고 30일 전 종가보다 높으면 보유, 아니면 현금.
                  한국시간 오전 9시에 마감한 일봉으로 판단한다.
-  사이클 몫 50%: 다음 반감기 52,560블록(10분 기준 약 12개월) 전부터 보유,
+  사이클 계좌  : 다음 반감기 52,560블록(10분 기준 약 12개월) 전부터 보유,
                  반감기 날짜 + 18개월이 지나면 매도. 그 사이는 현금.
-  → 목표 BTC 비중 = 0%, 50%, 100% 중 하나.
+  각 계좌: 신호가 켜졌는데 현금이 있으면 현금으로 전부 매수, 꺼졌는데 BTC가 있으면 전부 매도.
+  사고팔고 '저장'을 누르면 그 계좌의 현금·BTC 수량이 바뀐다. 두 계좌에 같은 돈을 넣으면 반반 전략과 같다.
 
 데이터 — 페이지가 열릴 때 업비트(일봉)와 mempool.space(블록 높이)를 직접 받는다.
   실패하면 data/prices.json 의 btc (GitHub Actions가 매일 저장)를 쓴다.
@@ -28,7 +29,7 @@ const BTC = {
   minOrder: 5000,           // 업비트 최소 주문 금액(원)
   unit: 1000,               // 매수 금액은 1,000원 단위로 내림
   staleDays: 2,             // 완성 일봉이 이만큼 이상 빠지면 '갱신 멈춤'
-  key: 'tqqq-signal-btc-v1',
+  key: 'tqqq-signal-btc-v2',   // { trend: {cash, btc}, cycle: {cash, btc} }
   timeoutMs: 12000,
   live: {
     candles: 'https://api.upbit.com/v1/candles/days?market=KRW-BTC&count=200',
@@ -72,7 +73,7 @@ function addMonths(day, months) {
 
 const utcDay = (date) => date.toISOString().slice(0, 10);
 
-/** 사이클 몫 상태. prevDay: 지난 반감기 UTC 날짜(모르면 추정해서 넣는다) */
+/** 사이클 계좌 상태. prevDay: 지난 반감기 UTC 날짜(모르면 추정해서 넣는다) */
 function cycleState({ height, avgBlockMs, now, prevDay }) {
   const prevHeight = Math.floor(height / BTC.halvingBlocks) * BTC.halvingBlocks;
   const nextHeight = prevHeight + BTC.halvingBlocks;
@@ -89,18 +90,23 @@ function cycleState({ height, avgBlockMs, now, prevDay }) {
   };
 }
 
-/** 목표 비중 → 주문. 신호가 마지막 매매(applied)와 같으면 현금만 같은 비중으로 넣고, 다르면 전체를 다시 나눈다. */
-function btcPlan(acct, w, price) {
-  const value = acct.btc * price, total = value + acct.cash;
-  const keep = acct.applied === w;
-  const want = keep ? value + acct.cash * w : total * w;               // 목표 BTC 평가액
-  const diff = want - value;
-  if (diff > 0) {
-    const krw = Math.floor(Math.min(diff, acct.cash / (1 + BTC.fee)) / BTC.unit) * BTC.unit;
-    return krw >= BTC.minOrder ? { side: 'buy', krw, qty: krw / price, total, keep } : { side: null, total, keep };
+/** 한 계좌의 주문. 신호 켜짐 + 현금 → 현금 전부로 매수(수수료 제외), 신호 꺼짐 + BTC → 전부 매도, 아니면 없음 */
+function accountOrder(acct, on, price) {
+  if (on) {
+    const krw = Math.floor(acct.cash / (1 + BTC.fee) / BTC.unit) * BTC.unit;
+    return krw >= BTC.minOrder ? { side: 'buy', krw, qty: krw / price } : null;
   }
-  const qty = Math.floor((-diff / price) * 1e8) / 1e8;
-  return qty * price >= BTC.minOrder ? { side: 'sell', qty, krw: qty * price, total, keep } : { side: null, total, keep };
+  return acct.btc * price >= BTC.minOrder ? { side: 'sell', qty: acct.btc, krw: acct.btc * price } : null;
+}
+
+/** 주문대로 사고팔았다고 저장: 산 만큼 BTC 늘고 현금 줄고, 판 만큼 현금(수수료 뺀 금액)이 들어온다 */
+function applyOrder(acct, order, price) {
+  const out = { ...acct };
+  if (order.side === 'buy') { out.btc += order.qty; out.cash -= order.krw * (1 + BTC.fee); }
+  else { out.btc -= order.qty; out.cash += order.qty * price * (1 - BTC.fee); }
+  out.btc = Math.max(0, Math.round(out.btc * 1e8) / 1e8);
+  out.cash = Math.max(0, Math.round(out.cash));
+  return out;
 }
 
 /** last 다음 날부터 today 전날까지 날 수 (주말 포함) */
@@ -152,12 +158,19 @@ const won = (v) => `${Math.round(v).toLocaleString('ko-KR')}원`;
 const pct = (v, d = 1) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(d)}%`;
 const kstDay = (date) => new Date(date.getTime() + 9 * 3600000).toISOString().slice(0, 10);
 const dday = (date, now) => { const n = Math.ceil((date.getTime() - now) / DAY); return n > 0 ? `D-${n}` : '오늘'; };
-const account = { btc: 0, cash: 0, applied: null };
-let view = null, pending = null;
+const ACCOUNTS = [['trend', '추세 계좌'], ['cycle', '사이클 계좌']];
+const account = { trend: { cash: 0, btc: 0 }, cycle: { cash: 0, btc: 0 } };
+let view = null;
 
+function showAccount() {
+  for (const [k] of ACCOUNTS) { $(`b-${k}-cash`).value = account[k].cash; $(`b-${k}-btc`).value = account[k].btc; }
+}
 function loadAccount() {
-  try { Object.assign(account, JSON.parse(localStorage.getItem(BTC.key)) || {}); } catch { /* 저장 불가 */ }
-  $('b-qty').value = account.btc; $('b-cash').value = account.cash;
+  try {
+    const saved = JSON.parse(localStorage.getItem(BTC.key)) || {};
+    for (const [k] of ACCOUNTS) Object.assign(account[k], saved[k] || {});
+  } catch { /* 저장 불가 */ }
+  showAccount();
 }
 function saveAccount() { try { localStorage.setItem(BTC.key, JSON.stringify(account)); } catch { /* 저장 불가 */ } }
 
@@ -182,11 +195,11 @@ function renderSignal() {
   const { closes, dates, price, t, c, chain, stale, source, now, prevEstimated } = view;
   const i = closes.length - 1, ma = t.ma[i], ago = closes[i - BTC.momDays];
   const trendOn = t.on[i], trendPrev = t.on[i - 1], w = (trendOn ? 0.5 : 0) + (c.on ? 0.5 : 0);
-  view.w = w;
+  view.on = { trend: trendOn, cycle: c.on };
 
   $('btc-card').style.setProperty('--state', w === 1 ? 'var(--go)' : w ? 'var(--part)' : 'var(--wait)');
   $('b-headline').textContent = w === 1 ? 'BTC 100% 보유' : w ? 'BTC 50% 보유' : '현금 대기';
-  $('b-split').textContent = `추세 몫 ${trendOn ? '보유' : '현금'} · 사이클 몫 ${c.on ? '보유' : '현금'}`;
+  $('b-split').textContent = `추세 계좌 ${trendOn ? '보유' : '현금'} · 사이클 계좌 ${c.on ? '보유' : '현금'} (두 계좌 같은 금액 기준)`;
   $('b-asof').textContent = `업비트 ${dates[i]} 일봉(한국 ${dates[i]} 09:00 ~ 다음 날 09:00) 종가 기준`;
   $('b-change').textContent = trendOn !== trendPrev ? `오늘 추세 신호가 바뀌었습니다 (${trendPrev ? '보유 → 현금' : '현금 → 보유'}).` : '';
 
@@ -194,29 +207,29 @@ function renderSignal() {
   buy.replaceChildren(); sell.replaceChildren();
   const below = (line) => `지금보다 ${((1 - line / closes[i]) * 100).toFixed(1)}% 낮음`;
   if (trendOn) {
-    rule(buy, '추세 몫: 보유 중', '이미 들고 있습니다.', true);
+    rule(buy, '추세 계좌: 보유 중', '이미 들고 있습니다.', true);
     const near = Math.max(ma, ago);
-    rule(sell, '추세 몫: 이렇게 되면 매도',
-      `일봉 종가가 120일선 ${won(ma)}(${below(ma)}) 또는 30일 전 종가 ${won(ago)}(${below(ago)}) 중 하나라도 밑으로 마감하면 다음 날 9시에 추세 몫 전부 매도. ` +
+    rule(sell, '추세 계좌: 이렇게 되면 매도',
+      `일봉 종가가 120일선 ${won(ma)}(${below(ma)}) 또는 30일 전 종가 ${won(ago)}(${below(ago)}) 중 하나라도 밑으로 마감하면 다음 날 9시에 추세 계좌 전부 매도. ` +
       `가장 가까운 매도선 ${won(near)}`, false);
   } else {
     const need = Math.max(ma, ago);
-    rule(buy, '추세 몫: 이렇게 되면 매수',
+    rule(buy, '추세 계좌: 이렇게 되면 매수',
       `일봉 종가가 120일선 ${won(ma)} 위, 그리고 30일 전 종가 ${won(ago)} 위로 마감하면 다음 날 9시에 매수. ` +
       `둘 다 넘으려면 ${won(need)} 이상 (지금보다 ${pct(need / closes[i] - 1)})`, false);
-    rule(sell, '추세 몫: 보유 안 함', '매수한 뒤부터 매도 조건을 봅니다.', false);
+    rule(sell, '추세 계좌: 보유 안 함', '매수한 뒤부터 매도 조건을 봅니다.', false);
   }
   const blocksLeft = c.buyHeight - chain.height;
   if (c.on) {
     const until = c.holdAfter ? c.sellDate : c.nextSellDate;
-    rule(buy, '사이클 몫: 보유 중', c.holdAfter ? `지난 반감기(${c.prevDay}) 이후 구간` : `다음 반감기 전 1년 구간 (반감기 예상 ${kstDay(c.halvingEta)})`, true);
-    rule(sell, '사이클 몫: 이 날짜에 매도',
+    rule(buy, '사이클 계좌: 보유 중', c.holdAfter ? `지난 반감기(${c.prevDay}) 이후 구간` : `다음 반감기 전 1년 구간 (반감기 예상 ${kstDay(c.halvingEta)})`, true);
+    rule(sell, '사이클 계좌: 이 날짜에 매도',
       `${c.holdAfter ? '' : '예상 '}${kstDay(until)} (${dday(until, now)}). 반감기 ${c.holdAfter ? c.prevDay : `예상일 ${kstDay(c.halvingEta)}`} + ${BTC.sellAfterMonths}개월. 그 전에는 가격이 빠져도 팔지 않습니다.`, false);
   } else {
-    rule(buy, '사이클 몫: 이때 매수',
+    rule(buy, '사이클 계좌: 이때 매수',
       `블록 ${c.buyHeight.toLocaleString('ko-KR')} 도달 시 (남은 ${blocksLeft.toLocaleString('ko-KR')}블록) · 예상 ${kstDay(c.buyEta)} (${dday(c.buyEta, now)}). ` +
       `다음 반감기(블록 ${c.nextHeight.toLocaleString('ko-KR')}) 예상 ${kstDay(c.halvingEta)}의 약 1년 전`, false);
-    rule(sell, '사이클 몫: 보유 안 함', `다음 매도는 반감기 18개월 뒤, 예상 ${kstDay(c.nextSellDate)}`, false);
+    rule(sell, '사이클 계좌: 보유 안 함', `다음 매도는 반감기 18개월 뒤, 예상 ${kstDay(c.nextSellDate)}`, false);
   }
 
   facts([
@@ -237,44 +250,35 @@ function renderSignal() {
 
 function renderPlan() {
   if (!view) return;
-  const { w, price, stale } = view, todo = $('b-todo'), list = $('b-orders');
-  list.replaceChildren(); pending = null;
-  const empty = account.btc === 0 && account.cash === 0;
-  if (stale) {
-    todo.textContent = '가격 갱신이 멈춰 매매 보류.'; todo.classList.add('act'); $('b-done').hidden = true; $('b-note').textContent = ''; return;
+  const { price, stale, on } = view, box = $('b-todos');
+  box.replaceChildren();
+  let total = 0;
+  for (const [k, name] of ACCOUNTS) {
+    const acct = account[k], order = stale ? null : accountOrder(acct, on[k], price);
+    total += acct.cash + acct.btc * price;
+    const div = document.createElement('div'); div.className = 'btodo';
+    const who = document.createElement('div'); who.className = 'who'; who.textContent = `${name} · 신호 ${on[k] ? '보유' : '현금'}`;
+    const todo = document.createElement('p'); todo.className = `todo${order || stale ? ' act' : ''}`;
+    div.append(who, todo);
+    if (stale) todo.textContent = '가격 갱신이 멈춰 매매 보류.';
+    else if (!order) {
+      todo.textContent = acct.cash === 0 && acct.btc === 0 ? '아래에 이 계좌에 쓸 현금을 넣으세요.'
+        : on[k] ? `할 일 없음. BTC ${acct.btc.toFixed(8)}개 보유 유지.` : '할 일 없음. 현금으로 기다립니다.';
+    } else {
+      todo.textContent = '오전 9시 이후 이렇게 하세요.';
+      const ol = document.createElement('ol'); ol.className = 'orders num';
+      const li = document.createElement('li'); li.className = order.side;
+      li.textContent = order.side === 'buy' ? `BTC ${won(order.krw)}어치 사기` : `BTC ${order.qty.toFixed(8)}개 전부 팔기`;
+      const small = document.createElement('small'); small.textContent = order.side === 'buy' ? `약 ${order.qty.toFixed(8)}개` : `약 ${won(order.krw)}`;
+      li.append(small); ol.append(li);
+      const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'done';
+      btn.textContent = order.side === 'buy' ? '샀어요 · 저장' : '팔았어요 · 저장';
+      btn.addEventListener('click', () => { account[k] = applyOrder(acct, order, price); saveAccount(); showAccount(); renderPlan(); });
+      div.append(ol, btn);
+    }
+    box.append(div);
   }
-  const p = btcPlan(account, w, price);
-  const total = account.btc * price + account.cash;
-  $('b-status').textContent = empty ? '' : `평가액 약 ${won(total)} · 지금 BTC 비중 ${Math.round(total ? (account.btc * price / total) * 100 : 0)}%` +
-    (account.applied === null ? '' : ` · 마지막으로 맞춘 비중 ${account.applied * 100}%`);
-  if (empty) {
-    todo.textContent = `지금 목표는 BTC ${w * 100}%. 아래에 이 전략에 쓰는 BTC 수량과 현금을 넣으면 얼마를 사고팔지 알려드립니다.`;
-    todo.classList.remove('act');
-  } else if (!p.side) {
-    todo.textContent = '할 일 없음. 그대로 두세요.'; todo.classList.remove('act');
-  } else {
-    todo.textContent = !p.keep && account.applied !== null ? `신호가 바뀌었습니다 (BTC ${account.applied * 100}% → ${w * 100}%). 오전 9시 이후 이렇게 하세요.` : '이렇게 하세요.';
-    todo.classList.add('act');
-    const li = document.createElement('li'); li.className = p.side;
-    li.textContent = p.side === 'buy' ? `BTC ${won(p.krw)}어치 사기` : `BTC ${p.qty.toFixed(8)}개 팔기`;
-    const small = document.createElement('small'); small.textContent = p.side === 'buy' ? `약 ${p.qty.toFixed(8)}개` : `약 ${won(p.krw)}`;
-    li.append(small); list.append(li);
-    pending = p;
-  }
-  $('b-done').hidden = !pending;
-  $('b-note').textContent = pending ? `계산 가격 ${won(price)}(지금 가격) · 수수료 ${BTC.fee * 100}% 반영. 매매 후 '이대로 매매 완료'를 누르면 계좌가 저장됩니다. 실제 체결 수량이 다르면 숫자를 고쳐 주세요.` : '';
-}
-
-function markDone() {
-  if (!pending || !view) return;
-  const p = pending, price = view.price;
-  if (p.side === 'buy') { account.btc += p.qty; account.cash -= p.krw * (1 + BTC.fee); }
-  else { account.btc -= p.qty; account.cash += p.qty * price * (1 - BTC.fee); }
-  account.btc = Math.max(0, Math.round(account.btc * 1e8) / 1e8);
-  account.cash = Math.max(0, Math.round(account.cash));
-  account.applied = view.w;
-  $('b-qty').value = account.btc; $('b-cash').value = account.cash;
-  saveAccount(); renderPlan();
+  $('b-status').textContent = total ? `두 계좌 평가액 약 ${won(total)} · 계산 가격 ${won(price)}(지금 가격), 수수료 ${BTC.fee * 100}% 반영` : '';
 }
 
 async function start() {
@@ -314,14 +318,16 @@ async function start() {
   renderSignal();
 }
 
-window.__btc = { BTC, parseUpbit, trendSeries, addMonths, cycleState, btcPlan, missingDays };   // 자동 검증용
+window.__btc = { BTC, parseUpbit, trendSeries, addMonths, cycleState, accountOrder, applyOrder, missingDays };   // 자동 검증용
 
 if (typeof document !== 'undefined' && document.getElementById('btc-card')) {
   loadAccount();
-  for (const [id, k] of [['b-qty', 'btc'], ['b-cash', 'cash']]) {
-    $(id).addEventListener('input', () => { account[k] = Math.max(0, Number($(id).value) || 0); saveAccount(); renderPlan(); });
+  for (const [k] of ACCOUNTS) {
+    for (const f of ['cash', 'btc']) {
+      const el = $(`b-${k}-${f}`);
+      el.addEventListener('input', () => { account[k][f] = Math.max(0, Number(el.value) || 0); saveAccount(); renderPlan(); });
+    }
   }
-  $('b-done').addEventListener('click', markDone);
   start().catch((e) => { $('b-error').hidden = false; $('b-error').textContent = `비트코인 신호를 불러오지 못했습니다: ${e.message}. 잠시 뒤 새로고침 해 주세요.`; });
 }
 })();

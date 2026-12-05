@@ -52,7 +52,11 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--rain); out
   .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; color: var(--muted); margin-top: 8px }
   .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: -1px }
   .pin { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; font: 700 12px/1.4 "Noto Sans KR", sans-serif; color: #fff; white-space: nowrap; box-shadow: 0 1px 3px rgb(0 0 0 / .35); transform: translate(-50%, -50%) }
-  .pin.dry { background: var(--dry); padding: 0; width: 9px; height: 9px }
+  .pin.dot { padding: 0; width: 12px; height: 12px; border: 2px solid #fff }
+  .pin.dot.dry { width: 9px; height: 9px; border: 0 }
+  .lbl { position: absolute; left: 0; top: 0; padding: 2px 7px; border-radius: 999px; font: 700 12px/16px "Noto Sans KR", sans-serif; color: #fff; white-space: nowrap; box-shadow: 0 1px 3px rgb(0 0 0 / .35) }
+  .lbl.r { transform: translate(9px, -50%) } .lbl.l { transform: translate(calc(-100% - 9px), -50%) }
+  .lbl.t { transform: translate(-50%, calc(-100% - 9px)) } .lbl.b { transform: translate(-50%, 9px) }
   .pin.sel { outline: 3px solid #ffb300 }
   .rank { list-style: none; margin: 0; padding: 0; max-height: 560px; overflow: auto }
   .rank li button { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 8px; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; min-height: 44px; background: none }
@@ -77,7 +81,7 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--rain); out
       <div class="legend">
         <span><i style="background:var(--rain)"></i>비</span><span><i style="background:var(--snow)"></i>눈</span>
         <span><i style="background:var(--mix)"></i>비·눈</span><span><i style="background:var(--dry)"></i>없음</span>
-        <span>파란 얼룩 = 실제 레이더(지난 2시간)</span>
+        <span>얼룩 = 실제 레이더(지난 2시간) · 이름표 없는 점은 누르거나 확대하면 보입니다</span>
       </div>
     </div>
     <div class="card">
@@ -196,18 +200,48 @@ if (dark) $('map').classList.add('night');
 const pins = L.layerGroup().addTo(map);
 let radarLayer = null;
 
+/* 지도 표시: 모든 도시는 점(비 파랑·눈 보라·없음 회색)으로 항상 그리고, 비·눈 오는 곳에는 이름표를
+   점의 오른쪽·왼쪽·위·아래 중 다른 이름표와 점을 가리지 않는 곳에 붙인다. 많이 오는 곳부터 자리를 잡고,
+   자리가 없으면 점만 남는다(누르면 상세, 확대하면 이름표가 늘어난다). */
+const measure = document.createElement('canvas').getContext('2d');
+function textWidth(t) { measure.font = '700 12px "Noto Sans KR", sans-serif'; return measure.measureText(t).width; }
+const SLOTS = [   // [이름표 왼쪽 위 x, y 계산, CSS 위치 클래스]
+  ['r', (p, w, h) => [p.x + 9, p.y - h / 2]], ['l', (p, w, h) => [p.x - 9 - w, p.y - h / 2]],
+  ['t', (p, w, h) => [p.x - w / 2, p.y - 9 - h]], ['b', (p, w, h) => [p.x - w / 2, p.y + 9]],
+];
 function drawPins() {
   pins.clearLayers();
   const m = MODES[state.mode];
-  for (const c of state.cities) {
+  const size = map.getSize();
+  const items = state.cities.map((c) => {
     const v = m.val(c), wet = state.mode === 'now' ? c.now.kind !== 'dry' : v >= 0.05;
-    const kind = state.mode === 'now' ? c.now.kind : state.mode === 'rain24' ? 'rain' : 'snow';
-    const html = wet ? `<span class="pin${c.name === state.city ? ' sel' : ''}" style="background:${COLOR[kind]}">${esc(c.name)} ${esc(m.fmt(c))}</span>`
-      : `<span class="pin dry${c.name === state.city ? ' sel' : ''}"></span>`;
-    L.marker([c.lat, c.lon], { icon: L.divIcon({ html, className: '', iconSize: null }), title: c.name, zIndexOffset: wet ? 1000 : 0 })
-      .on('click', () => pick(c.name)).addTo(pins);
+    const kind = !wet ? 'dry' : state.mode === 'now' ? c.now.kind : state.mode === 'rain24' ? 'rain' : 'snow';
+    return { c, v, wet, kind, text: `${c.name} ${m.fmt(c) || ''}`.trim(), pt: map.latLngToContainerPoint([c.lat, c.lon]) };
+  });
+  const pad = 2, overlap = (r, o) => !(r.x + r.w + pad <= o.x || o.x + o.w + pad <= r.x || r.y + r.h + pad <= o.y || o.y + o.h + pad <= r.y);
+  const taken = items.map((it) => ({ name: it.c.name, x: it.pt.x - 6, y: it.pt.y - 6, w: 12, h: 12 }));   // 점 자리
+  const order = items.filter((it) => it.wet).sort((a, b) => (b.c.name === state.city) - (a.c.name === state.city) || b.v - a.v);
+  for (const it of order) {
+    const w = textWidth(it.text) + 14, h = 20;
+    for (const [pos, f] of SLOTS) {
+      const [x, y] = f(it.pt, w, h), r = { x, y, w, h };
+      if (x < 0 || y < 0 || x + w > size.x || y + h > size.y) continue;
+      if (taken.some((o) => o.name !== it.c.name && overlap(r, o))) continue;
+      taken.push({ ...r, name: it.c.name }); it.pos = pos; break;
+    }
+  }
+  for (const it of items) {   // 점: 비·눈 오는 곳이 위로 오게
+    const sel = it.c.name === state.city ? ' sel' : '';
+    L.marker([it.c.lat, it.c.lon], { icon: L.divIcon({ html: `<span class="pin dot ${it.kind}${sel}" style="background:${COLOR[it.kind]}"></span>`, className: '', iconSize: null }), title: it.text, zIndexOffset: it.wet ? 500 : 0 })
+      .on('click', () => pick(it.c.name)).addTo(pins);
+    if (it.pos) {
+      L.marker([it.c.lat, it.c.lon], { icon: L.divIcon({ html: `<span class="lbl ${it.pos}" style="background:${COLOR[it.kind]}">${esc(it.text)}</span>`, className: '', iconSize: null }), title: it.text, zIndexOffset: 1000 })
+        .on('click', () => pick(it.c.name)).addTo(pins);
+    }
   }
 }
+map.on('zoomend', () => drawPins());
+addEventListener('resize', () => { clearTimeout(drawPins.t); drawPins.t = setTimeout(drawPins, 200); });
 
 function drawRank() {
   const m = MODES[state.mode];

@@ -101,6 +101,7 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--rain); out
   .days th:first-child, .days td:first-child, .days td:nth-child(2) { text-align: left }
   .days thead th { color: var(--muted); font-weight: 400; font-size: 13px }
   .scroll { overflow-x: auto }
+  .days tr.far { color: var(--muted) }   /* 정확도 낮은 먼 날: 칸들이 inherit 로 이 색을 받는다 */
   </style>
   <section class="card detail" id="detail">
     <div class="dhead">
@@ -112,7 +113,8 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--rain); out
     <h2 style="margin-top:16px">앞으로 48시간</h2>
     <div class="fig"><svg id="hours" role="img" aria-label="시간별 강수·적설 예보"></svg></div>
     <p class="legend" style="margin:0"><span><i style="background:var(--rain)"></i>비 (mm)</span><span><i style="background:var(--snow)"></i>눈 (cm)</span><span>점선 = 강수확률</span></p>
-    <h2 style="margin-top:18px">7일 예보</h2>
+    <h2 style="margin-top:18px"><span id="days-title">16일 예보</span></h2>
+    <p class="muted" id="days-note" style="margin:0 0 6px"></p>
     <div class="scroll"><table class="days num"><thead><tr><th>날짜</th><th>날씨</th><th>최고/최저</th><th>강수</th><th>적설</th><th>확률</th></tr></thead><tbody id="days"></tbody></table></div>
   </section>
 
@@ -136,6 +138,8 @@ const CITIES = [   // [이름, 위도, 경도]
   ['제주', 33.5, 126.53], ['서귀포', 33.25, 126.56], ['성산', 33.39, 126.88],
 ];
 const WX_MS = 15 * 60e3, RADAR_MS = 5 * 60e3;
+const DAYS = 16;        // Open-Meteo 최대 예보 일수 (0~16)
+const SURE_DAYS = 7;    // 이 날 수까지만 보통 글씨, 그 뒤는 흐리게(참고용)
 const STORE = 'weather-kr-v1';
 const COLOR = { rain: 'var(--rain)', snow: 'var(--snow)', mix: 'var(--mix)', dry: 'var(--dry)' };
 const KIND = { rain: '비', snow: '눈', mix: '비·눈', dry: '' };
@@ -263,12 +267,14 @@ function drawDetail() {
   $('city-sub').textContent = `24시간 강수 ${fix(c.next.precip)}mm · 적설 ${fix(c.next.snow)}cm · 최고 확률 ${c.next.prob}% · ${when}${c.now.depth >= 0.5 ? ` · 쌓인 눈 ${fix(c.now.depth)}cm` : ''}`;
   drawHours(c);
   const d = c.daily;
+  $('days-title').textContent = `${d.time.length}일 예보`;
+  $('days-note').textContent = d.time.length > SURE_DAYS ? `${SURE_DAYS + 1}일째부터는 흐린 글씨: 먼 날일수록 정확도가 크게 떨어져 흐름만 참고하세요.` : '';
   $('days').innerHTML = d.time.map((t, i) => {
     const day = new Date(`${t}T00:00:00`);
-    return `<tr><td>${day.getMonth() + 1}/${day.getDate()} (${DOW[day.getDay()]})</td><td>${esc(codeText(d.weather_code[i]))}</td>`
-      + `<td>${Math.round(d.temperature_2m_max[i])}° / ${Math.round(d.temperature_2m_min[i])}°</td>`
-      + `<td style="color:${d.precipitation_sum[i] >= 0.1 ? 'var(--rain)' : 'inherit'}">${fix(d.precipitation_sum[i] || 0)}mm</td>`
-      + `<td style="color:${d.snowfall_sum[i] >= 0.1 ? 'var(--snow)' : 'inherit'}">${fix(d.snowfall_sum[i] || 0)}cm</td>`
+    return `<tr${i >= SURE_DAYS ? ' class="far"' : ''}><td>${day.getMonth() + 1}/${day.getDate()} (${DOW[day.getDay()]})</td><td>${esc(codeText(d.weather_code[i]))}</td>`
+      + `<td>${d.temperature_2m_max[i] == null ? '–' : `${Math.round(d.temperature_2m_max[i])}° / ${Math.round(d.temperature_2m_min[i])}°`}</td>`
+      + `<td style="color:${d.precipitation_sum[i] >= 0.1 && i < SURE_DAYS ? 'var(--rain)' : 'inherit'}">${fix(d.precipitation_sum[i] || 0)}mm</td>`
+      + `<td style="color:${d.snowfall_sum[i] >= 0.1 && i < SURE_DAYS ? 'var(--snow)' : 'inherit'}">${fix(d.snowfall_sum[i] || 0)}cm</td>`
       + `<td>${d.precipitation_probability_max[i] ?? '–'}%</td></tr>`;
   }).join('');
 }
@@ -304,7 +310,7 @@ async function loadWeather() {
     current: 'temperature_2m,precipitation,rain,showers,snowfall,snow_depth,weather_code',
     hourly: 'precipitation,snowfall,precipitation_probability,weather_code',
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,precipitation_probability_max',
-    timezone: 'Asia/Seoul', forecast_days: '7',
+    timezone: 'Asia/Seoul', forecast_days: String(DAYS),
   });
   if (state.loading.wx) return;
   state.loading.wx = true;

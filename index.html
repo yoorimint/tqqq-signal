@@ -795,6 +795,14 @@ for (const k of IRP.keys) {
 $('irp-done').addEventListener('click', markIrpDone);
 loadData().then((data) => { render(data); return freshen(data).then((next) => next && render(next)); }).catch((e) => { $('error').hidden = false; $('error').textContent = `데이터를 불러오지 못했습니다: ${e.message}. 잠시 뒤 새로고침 해 주세요.`; });
 
+/* 폰에서 탭을 열어 둔 채 오래 있다가 돌아오면 처음 받은 값(120일선·블록 높이·가격)이 그대로 보인다.
+   30분 넘게 지났으면 페이지를 새로 불러와 모든 카드(BTC 포함)를 다시 계산한다. 입력한 계좌 값은 이미 저장돼 있다. */
+const LOADED_AT = Date.now(), RELOAD_AFTER_MS = 30 * 60e3;
+function reloadIfOld() { if (document.visibilityState === 'visible' && Date.now() - LOADED_AT > RELOAD_AFTER_MS) location.reload(); }
+document.addEventListener('visibilitychange', reloadIfOld);
+addEventListener('pageshow', (e) => { if (e.persisted) reloadIfOld(); });
+addEventListener('focus', reloadIfOld);
+
 window.__signal = { computeSignals, todoText, plan, yearBand, irpPlan, kidsSignal, missingWeekdays, parseCsv, freshen };   // 자동 검증용
 })();
 </script>

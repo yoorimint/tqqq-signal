@@ -278,6 +278,16 @@ function renderPlan() {
     }
     box.append(div);
   }
+  // 맨 위 요약 칸
+  const sum = window.setSummary, anyOrder = !stale && ACCOUNTS.some(([k]) => accountOrder(account[k], on[k], price));
+  const emptyAll = ACCOUNTS.every(([k]) => account[k].cash === 0 && account[k].btc === 0);
+  const changed = Boolean($('b-change').textContent), held = $('b-headline').textContent;
+  if (sum) {
+    if (stale) sum('btc', 'hold', '보류', '가격 멈춤');
+    else if (anyOrder) sum('btc', 'act', '할 일 있음', held);
+    else if (emptyAll) sum('btc', changed ? 'act' : 'info', changed ? '신호 바뀜' : '계좌 입력', held);
+    else sum('btc', 'ok', '할 일 없음', held);
+  }
   $('b-status').textContent = total ? `두 계좌 평가액 약 ${won(total)} · 계산 가격 ${won(price)}(지금 가격), 수수료 ${BTC.fee * 100}% 반영` : '';
 }
 
@@ -328,6 +338,6 @@ if (typeof document !== 'undefined' && document.getElementById('btc-card')) {
       el.addEventListener('input', () => { account[k][f] = Math.max(0, Number(el.value) || 0); saveAccount(); renderPlan(); });
     }
   }
-  start().catch((e) => { $('b-error').hidden = false; $('b-error').textContent = `비트코인 신호를 불러오지 못했습니다: ${e.message}. 잠시 뒤 새로고침 해 주세요.`; });
+  start().catch((e) => { window.setSummary?.('btc', 'hold', '오류', '새로고침'); $('b-error').hidden = false; $('b-error').textContent = `비트코인 신호를 불러오지 못했습니다: ${e.message}. 잠시 뒤 새로고침 해 주세요.`; });
 }
 })();

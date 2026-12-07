@@ -112,6 +112,17 @@ ol { margin: 12px 0 0; padding-left: 20px; font-size: 15px; display: flex; flex-
 .change { margin: 8px 0 0; font-size: 16px; font-weight: 800; color: var(--buy); }
 .change:empty { display: none; }
 #error { color: var(--buy); font-weight: 700; margin: 0; }
+
+/* ⓪ 맨 위 요약 4칸: 카드마다 할 일이 있는지. 누르면 그 카드로 */
+.summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.sum { --c: var(--wait); display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 10px 10px 9px; border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 12px; background: var(--card); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.sum .nm { font-size: 12px; font-weight: 700; color: var(--muted); }
+.sum .st { font-size: 15px; font-weight: 800; color: var(--c); line-height: 1.25; }
+.sum .dt { font-size: 12px; color: var(--muted); line-height: 1.3; overflow-wrap: anywhere; }
+.sum[data-level="act"] { --c: var(--buy); }
+.sum[data-level="opt"], .sum[data-level="hold"] { --c: var(--part); }
+.sum[data-level="ok"] { --c: var(--go); }
+.sum[data-level="info"] { --c: var(--accent); }
 </style>
 </head>
 <body>
@@ -119,6 +130,13 @@ ol { margin: 12px 0 0; padding-left: 20px; font-size: 15px; display: flex; flex-
   <p class="muted num" id="asof">불러오는 중…</p>
   <p id="error" hidden></p>
   <p class="stale" id="stale" hidden></p>
+
+  <nav class="summary" aria-label="카드별 할 일 요약">
+    <button type="button" class="sum" id="sum-tqqq" data-go="signal"><span class="nm">TQQQ</span><span class="st">확인 중</span><span class="dt"></span></button>
+    <button type="button" class="sum" id="sum-irp" data-go="sox-card"><span class="nm">IRP 필반</span><span class="st">확인 중</span><span class="dt"></span></button>
+    <button type="button" class="sum" id="sum-kids" data-go="kids-card"><span class="nm">QLD 적립</span><span class="st">확인 중</span><span class="dt"></span></button>
+    <button type="button" class="sum" id="sum-btc" data-go="btc-card"><span class="nm">비트코인</span><span class="st">확인 중</span><span class="dt"></span></button>
+  </nav>
 
   <section class="card signal" id="signal" style="--state: var(--wait)">
     <div class="lamp" aria-hidden="true"></div>
@@ -194,6 +212,7 @@ ol { margin: 12px 0 0; padding-left: 20px; font-size: 15px; display: flex; flex-
       <p class="headline" id="kids-headline">–</p>
     </div>
     <p class="next num" id="kids-daily" style="margin-top:12px">–</p>
+    <button class="done" id="kids-amt-done" type="button" hidden>모으기 금액 바꿨음</button>
     <p class="todo" id="kids-todo" style="margin-top:14px">–</p>
     <button class="done" id="kids-done" type="button" hidden>이번 달 추가매수 했음 (선택)</button>
     <div class="facts num" id="kids-facts"></div>
@@ -295,6 +314,7 @@ const KIDS = {
   highDays: 252,
   tiers: [{ drop: 0.10, amount: 2500 }, { drop: 0.20, amount: 5000 }, { drop: 0.30, amount: 7500 }, { drop: Infinity, amount: 10000 }],
   dip: 0.2, extra: 100000, key: 'tqqq-signal-kids-v1',
+  amtKey: 'tqqq-signal-kids-amount-v1',   // 모으기에 마지막으로 맞춘 하루 금액(바뀌면 맨 위 요약에 '금액 변경')
 };
 
 const $ = (id) => document.getElementById(id);
@@ -561,6 +581,9 @@ function renderPlan() {
     }
   }
   $('done').hidden = empty || !orders.length;
+  if (orders.length) setSummary('tqqq', 'act', '할 일 있음', `주문 ${orders.length}건`);
+  else if (empty) setSummary('tqqq', signalTodo.act ? 'act' : 'info', signalTodo.act ? '신호 바뀜' : '계좌 입력', `목표 ${pct(w)}`);
+  else setSummary('tqqq', 'ok', '할 일 없음', `TQQQ ${pct(w)}`);
   if (stale.main) applyStale();
   const hasSell = orders.some((o) => o.cls === 'sell');
   $('order-note').textContent = !orders.length ? '' :
@@ -603,8 +626,11 @@ function applyStale() {
     $(todoId).classList.add('act');
     for (const b of btnIds) $(b).hidden = true;
   };
-  if (stale.main) { hold('todo', ['done']); $('orders').replaceChildren(); hold('kids-todo', ['kids-done']); $('kids-headline').textContent = '오늘 적립 보류'; }
-  if (stale.sox) { hold('sox-todo', []); hold('irp-todo', ['irp-done']); $('irp-orders').replaceChildren(); }
+  if (stale.main) {
+    hold('todo', ['done']); $('orders').replaceChildren(); hold('kids-todo', ['kids-done', 'kids-amt-done']); $('kids-headline').textContent = '오늘 적립 보류';
+    setSummary('tqqq', 'hold', '보류', '가격 멈춤'); setSummary('kids', 'hold', '보류', '가격 멈춤');
+  }
+  if (stale.sox) { hold('sox-todo', []); hold('irp-todo', ['irp-done']); $('irp-orders').replaceChildren(); setSummary('irp', 'hold', '보류', '가격 멈춤'); }
 }
 
 /** 낙폭(0.123 = 12.3% 하락) → 단계 번호(0부터)와 하루 적립액 */
@@ -643,6 +669,18 @@ function renderKids(dates, closes) {
   todo.classList.toggle('act', on && !done);
   btn.hidden = !on || done;
   btn.onclick = () => { try { localStorage.setItem(K.key, k.month); } catch { /* 저장 불가 */ } renderKids(dates, closes); };
+  // 모으기 금액: 마지막으로 맞춘 금액과 다르면(처음 포함) 바꾸라고 알리고, 누르면 기억한다
+  let setAmt = null;
+  try { setAmt = Number(localStorage.getItem(K.amtKey)) || null; } catch { /* 저장 불가 */ }
+  const amtChanged = setAmt !== t.amount, amtBtn = $('kids-amt-done');
+  amtBtn.hidden = !amtChanged;
+  amtBtn.textContent = setAmt ? `모으기 금액 ${won(setAmt)} → ${won(t.amount)} 바꿨음` : `모으기 금액 ${won(t.amount)}로 맞췄음`;
+  amtBtn.onclick = () => { try { localStorage.setItem(K.amtKey, String(t.amount)); } catch { /* 저장 불가 */ } renderKids(dates, closes); };
+  const extraTodo = on && !done;
+  if (stale.main) setSummary('kids', 'hold', '보류', '가격 멈춤');
+  else if (amtChanged) setSummary('kids', 'act', '금액 변경', `${won(t.amount)}/일`);
+  else if (extraTodo) setSummary('kids', 'opt', '추가 선택', `10만 원 · ${won(t.amount)}/일`);
+  else setSummary('kids', 'ok', '그대로', `${won(t.amount)}/일`);
   const facts = $('kids-facts'); facts.replaceChildren();
   for (const [a, b] of [
     ['QQQ 종가', usd(k.price)],
@@ -663,7 +701,7 @@ function renderSox(sox) {
   const dates = sox.prices.map(([d]) => d), closes = sox.prices.map(([, c]) => c);
   const { open, on } = yearBand(dates, closes, SOX_BUFFER);
   const i = closes.length - 1, now = on[i], prev = on[i - 1];
-  irpSignal = now ? 'hold' : 'wait';
+  irpSignal = now ? 'hold' : 'wait'; irpChanged = now !== prev;
   const price = closes[i], ref = open[i], sell = ref * (1 - SOX_BUFFER), buy = ref * (1 + SOX_BUFFER);
   card.style.setProperty('--state', now ? 'var(--go)' : 'var(--wait)');
   $('sox-headline').textContent = now ? '필반 보유' : '대기 (금·초단기국채)';
@@ -696,7 +734,7 @@ function renderSox(sox) {
    - 신호가 그대로면 기존 보유는 두고, '그 밖의 상품'만 정리하고 현금만 목표 비중대로 나눈다.
    - 파는 것 먼저, 사는 것 나중. 금액은 1,000원 단위로 내리고 1만 원 미만 주문은 생략. */
 const irp = { sox: 0, gold: 0, mix: 0, bill: 0, other: 0, cash: 0, applied: null };
-let irpSignal = null, irpPending = null;
+let irpSignal = null, irpPending = null, irpChanged = false;
 const won = (v) => `${Math.round(v).toLocaleString('ko-KR')}원`;
 const floorUnit = (v) => Math.floor(v / IRP.unit + 1e-9) * IRP.unit;
 
@@ -733,9 +771,10 @@ function irpPlan(acct, signal) {
 function renderIrp() {
   const todo = $('irp-todo'), list = $('irp-orders');
   list.replaceChildren();
-  if (!irpSignal) { todo.textContent = ''; $('irp-done').hidden = true; return; }
-  const total = IRP.keys.reduce((a, k) => a + irp[k], 0);
+  if (!irpSignal) { todo.textContent = ''; $('irp-done').hidden = true; setSummary('irp', 'hold', '자료 없음', '필반 가격'); return; }
+  const total = IRP.keys.reduce((a, k) => a + irp[k], 0), sigName = irpSignal === 'hold' ? '필반 보유' : '대기';
   if (!total) {
+    setSummary('irp', irpChanged ? 'act' : 'info', irpChanged ? '신호 바뀜' : '계좌 입력', sigName);
     todo.textContent = '가진 상품의 평가금액과 현금을 원 단위로 넣으면 무엇을 얼마나 사고팔지 알려드립니다.';
     todo.classList.remove('act'); $('irp-done').hidden = true; $('irp-note').textContent = ''; irpPending = null; if (stale.sox) applyStale(); return;
   }
@@ -752,6 +791,8 @@ function renderIrp() {
     }
   }
   $('irp-done').hidden = !p.orders.length;
+  if (p.orders.length) setSummary('irp', 'act', '할 일 있음', `주문 ${p.orders.length}건`);
+  else setSummary('irp', 'ok', '할 일 없음', sigName);
   const pct0 = (v) => `${Math.round((v / p.total) * 100)}%`;
   $('irp-note').textContent = `총 ${won(p.total)} · 목표 필반 ${pct0(p.target.sox)} · 금 ${pct0(p.target.gold)} · 채권혼합 ${pct0(p.target.mix)} · 미국초단기국채 ${pct0(p.target.bill)}` +
     (p.orders.some((o) => o.diff < 0) ? ' · 파는 것부터 하세요. 은행 IRP는 체결이 하루쯤 늦을 수 있습니다.' : '');
@@ -796,6 +837,20 @@ function renderChart(dates, closes, sig) {
     ${bars}`;
 }
 
+/* ───────────── 맨 위 요약 4칸 ─────────────
+   각 카드가 다 그린 뒤 자기 칸을 알려 준다. level: act 할 일 있음 · opt 선택 · hold 보류 · info 입력 필요 · ok 할 일 없음 */
+function setSummary(key, level, status, detail) {
+  const el = $(`sum-${key}`);
+  if (!el) return;
+  el.dataset.level = level;
+  el.querySelector('.st').textContent = status;
+  el.querySelector('.dt').textContent = detail;
+}
+window.setSummary = setSummary;   // btc.js 도 쓴다
+for (const el of document.querySelectorAll('.sum')) {
+  el.addEventListener('click', () => $(el.dataset.go)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+}
+
 /* ───────────── 시작 ───────────── */
 let current = null, signalTodo = { text: '', act: false }, pending = null;
 loadAccount();
@@ -808,7 +863,7 @@ for (const k of IRP.keys) {
   $(`i-${k}`).addEventListener('input', () => { irp[k] = Math.max(0, Number($(`i-${k}`).value) || 0); saveIrp(); renderIrp(); });
 }
 $('irp-done').addEventListener('click', markIrpDone);
-loadData().then((data) => { render(data); return freshen(data).then((next) => next && render(next)); }).catch((e) => { $('error').hidden = false; $('error').textContent = `데이터를 불러오지 못했습니다: ${e.message}. 잠시 뒤 새로고침 해 주세요.`; });
+loadData().then((data) => { render(data); return freshen(data).then((next) => next && render(next)); }).catch((e) => { $('error').hidden = false; $('error').textContent = `데이터를 불러오지 못했습니다: ${e.message}. 잠시 뒤 새로고침 해 주세요.`; for (const k of ['tqqq', 'irp', 'kids']) setSummary(k, 'hold', '오류', '새로고침'); });
 
 /* 폰에서 탭을 열어 둔 채 오래 있다가 돌아오면 처음 받은 값(120일선·블록 높이·가격)이 그대로 보인다.
    30분 넘게 지났으면 페이지를 새로 불러와 모든 카드(BTC 포함)를 다시 계산한다. 입력한 계좌 값은 이미 저장돼 있다. */

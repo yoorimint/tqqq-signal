@@ -193,11 +193,11 @@ ol { margin: 12px 0 0; padding-left: 20px; font-size: 15px; display: flex; flex-
       <div class="lamp" aria-hidden="true"></div>
       <p class="headline" id="kids-headline">–</p>
     </div>
-    <p class="todo" id="kids-todo" style="margin-top:12px">–</p>
-    <button class="done" id="kids-done" type="button" hidden>이번 달 추가매수 했음</button>
-    <p class="next num" id="kids-daily" style="margin-top:14px">–</p>
+    <p class="next num" id="kids-daily" style="margin-top:12px">–</p>
+    <p class="todo" id="kids-todo" style="margin-top:14px">–</p>
+    <button class="done" id="kids-done" type="button" hidden>이번 달 추가매수 했음 (선택)</button>
     <div class="facts num" id="kids-facts"></div>
-    <p class="note">나스닥(QQQ) 종가 기준. 매일 적립: 120일선 위 2,500원 · 아래 5,000원. 추가매수: 최근 1년(252거래일) 최고가보다 20% 이상 낮게 마감한 날이 그 달에 있으면, 그 달에 한 번 아이당 10만 원. 1999~2026 과거 데이터 17년 적립 시뮬레이션(중간값): 추가로 넣은 돈이 약 30배, 하락장에서만 켜져 17년 중 약 28개월. 2006년 이전 QLD는 나스닥 2배 합성값, 환율·세금 제외, 미래 보장 아님. 미성년 자녀 증여 비과세는 10년간 2천만 원까지라 넣은 금액을 기록해 두세요.</p>
+    <p class="note">나스닥(QQQ) 종가와 최근 1년(252거래일) 최고가 기준. 매일 적립(아이당): 최고가 대비 −10% 이내 2,500원 · −10~−20% 5,000원 · −20~−30% 7,500원 · −30% 아래 10,000원. 추가매수(선택): 최고가보다 20% 이상 낮게 마감한 날이 그 달에 있으면 그 달에 한 번 10만 원. 1999~2026 과거 데이터 17년 적립 시뮬레이션(아이 한 명, 중간값): 매일 적립만 원금 약 1,470만 → 약 2.0억(14배), 추가매수까지 원금 약 1,760만 → 약 2.5억, 추가로 넣은 돈은 약 27배(구간별 5~68배)·17년 중 약 29개월. 총원금을 같게 맞추면 예전 120일선 2,500/5,000원 규칙보다 11개 구간 모두 많았음. 폭락장이 길면 한 달에 아이당 최대 약 23만 원(추가매수 포함 33만 원). 2006년 이전 QLD는 나스닥 2배 합성값, 환율·세금 제외, 미래 보장 아님. 미성년 자녀 증여 비과세는 10년간 2천만 원까지라 넣은 금액을 기록해 두세요.</p>
   </section>
 
   <section class="card" id="btc-card" style="--state: var(--wait)">
@@ -288,7 +288,14 @@ const STORE_KEY = 'tqqq-signal-account-v1';
 const STALE_WEEKDAYS = 2;
 const stale = { main: null, sox: null };   // 멈춘 묶음이면 마지막 날짜
 /* 아이 계좌(QLD 적립). 기준은 QQQ 종가. */
-const KIDS = { maDays: 120, daily: { above: 2500, below: 5000 }, highDays: 252, dip: 0.2, extra: 100000, key: 'tqqq-signal-kids-v1' };
+/* 아이 계좌(QLD 적립). 기준은 QQQ 종가와 최근 1년(252거래일) 최고가.
+   매일 적립액: 최고가 대비 낙폭 단계별 — 낙폭이 drop 미만인 첫 단계의 금액 (덜 빠지면 적게, 많이 빠지면 많이).
+   추가매수(선택): 낙폭 −20% 이하로 마감한 날이 있는 달에 한 번 extra 원. */
+const KIDS = {
+  highDays: 252,
+  tiers: [{ drop: 0.10, amount: 2500 }, { drop: 0.20, amount: 5000 }, { drop: 0.30, amount: 7500 }, { drop: Infinity, amount: 10000 }],
+  dip: 0.2, extra: 100000, key: 'tqqq-signal-kids-v1',
+};
 
 const $ = (id) => document.getElementById(id);
 const pct = (v, d = 0) => `${(v * 100).toFixed(d)}%`;
@@ -596,43 +603,51 @@ function applyStale() {
     $(todoId).classList.add('act');
     for (const b of btnIds) $(b).hidden = true;
   };
-  if (stale.main) { hold('todo', ['done']); $('orders').replaceChildren(); hold('kids-todo', ['kids-done']); }
+  if (stale.main) { hold('todo', ['done']); $('orders').replaceChildren(); hold('kids-todo', ['kids-done']); $('kids-headline').textContent = '오늘 적립 보류'; }
   if (stale.sox) { hold('sox-todo', []); hold('irp-todo', ['irp-done']); $('irp-orders').replaceChildren(); }
 }
 
-/** 아이 계좌 신호: 120일선 위·아래(매일 적립액), 최근 1년 최고가 대비 낙폭(그 달 추가매수 여부) */
+/** 낙폭(0.123 = 12.3% 하락) → 단계 번호(0부터)와 하루 적립액 */
+function kidsTier(drop) {
+  const i = KIDS.tiers.findIndex((t) => drop < t.drop);
+  return { i, amount: KIDS.tiers[i].amount };
+}
+
+/** 아이 계좌 신호: 최근 1년 최고가 대비 낙폭 → 매일 적립액 단계, 그 달 추가매수(선택) 여부 */
 function kidsSignal(dates, closes) {
   const n = closes.length, i = n - 1, K = KIDS;
-  const ma = closes.slice(n - K.maDays).reduce((a, b) => a + b, 0) / K.maDays;
   const high = (j) => Math.max(...closes.slice(Math.max(0, j - K.highDays + 1), j + 1));
   const hit = (j) => closes[j] <= high(j) * (1 - K.dip);
   const month = dates[i].slice(0, 7);
   let first = null;
   for (let j = i; j >= 0 && dates[j].startsWith(month); j--) if (hit(j)) first = dates[j];
   const hi = high(i);
-  return { price: closes[i], ma, above: closes[i] >= ma, high: hi, trigger: hi * (1 - K.dip), dd: closes[i] / hi - 1, today: hit(i), month, first };
+  const dd = closes[i] / hi - 1;
+  return { price: closes[i], high: hi, trigger: hi * (1 - K.dip), dd, tier: kidsTier(-dd), today: hit(i), month, first };
 }
 
 function renderKids(dates, closes) {
   const k = kidsSignal(dates, closes), K = KIDS, card = $('kids-card'), todo = $('kids-todo'), btn = $('kids-done');
   let doneMonth = null;
   try { doneMonth = localStorage.getItem(K.key); } catch { /* 저장 불가 */ }
-  const on = Boolean(k.first), done = on && doneMonth === k.month;
-  card.style.setProperty('--state', on ? 'var(--go)' : 'var(--wait)');
-  $('kids-headline').textContent = on ? '이번 달 추가매수: 예' : '이번 달 추가매수: 아니요';
-  todo.textContent = !on ? '추가매수 없음. 평소 적립만 하세요.'
-    : done ? '이번 달 추가매수 완료. 다음 달에 다시 확인하세요.'
-    : `아이당 ${K.extra.toLocaleString('ko-KR')}원씩 추가로 사세요 (이번 달 한 번). ${k.first} 신호.`;
+  const on = Boolean(k.first), done = on && doneMonth === k.month, t = k.tier, won = (v) => `${v.toLocaleString('ko-KR')}원`;
+  card.style.setProperty('--state', t.i > 0 ? 'var(--go)' : 'var(--wait)');
+  $('kids-headline').textContent = `오늘 아이당 ${won(t.amount)}`;
+  const nextTier = K.tiers[t.i + 1];
+  $('kids-daily').textContent = `QQQ가 1년 최고가 대비 ${pct(k.dd, 1)} → ${t.i + 1}단계. `
+    + (nextTier ? `${usd(k.high * (1 - K.tiers[t.i].drop))} 아래로 마감하면 ${won(nextTier.amount)}.` : '가장 높은 단계입니다.')
+    + (t.i > 0 ? ` ${usd(k.high * (1 - K.tiers[t.i - 1].drop))} 위로 오르면 ${won(K.tiers[t.i - 1].amount)}.` : '');
+  todo.textContent = !on ? '(선택) 이번 달 추가매수 없음.'
+    : done ? '(선택) 이번 달 추가매수 완료. 다음 달에 다시 확인하세요.'
+    : `(선택) 여유가 있으면 아이당 ${K.extra / 10000}만 원 추가 (이번 달 한 번, ${k.first} 신호).`;
   todo.classList.toggle('act', on && !done);
   btn.hidden = !on || done;
   btn.onclick = () => { try { localStorage.setItem(K.key, k.month); } catch { /* 저장 불가 */ } renderKids(dates, closes); };
-  $('kids-daily').textContent = `오늘 적립: QQQ가 120일선 ${k.above ? '위' : '아래'} → 아이당 ${(k.above ? K.daily.above : K.daily.below).toLocaleString('ko-KR')}원`;
   const facts = $('kids-facts'); facts.replaceChildren();
   for (const [a, b] of [
     ['QQQ 종가', usd(k.price)],
-    ['120일선', `${usd(k.ma)} (${k.price >= k.ma ? '+' : ''}${pct(k.price / k.ma - 1, 1)})`],
-    ['최근 1년 최고가', usd(k.high)],
-    ['추가매수선 (최고가 −20%)', `${usd(k.trigger)} (지금 ${pct(k.dd, 1)})`],
+    ['최근 1년 최고가', `${usd(k.high)} (지금 ${pct(k.dd, 1)})`],
+    ...K.tiers.slice(1).map((x, j) => [`${won(x.amount)} 단계 (−${pct(K.tiers[j].drop)} 아래)${K.tiers[j].drop === K.dip ? ' · 추가매수선' : ''}`, usd(k.high * (1 - K.tiers[j].drop))]),
   ]) {
     const row = document.createElement('div'); row.className = 'fact';
     const x = document.createElement('span'); x.className = 'k'; x.textContent = a;
@@ -803,7 +818,7 @@ document.addEventListener('visibilitychange', reloadIfOld);
 addEventListener('pageshow', (e) => { if (e.persisted) reloadIfOld(); });
 addEventListener('focus', reloadIfOld);
 
-window.__signal = { computeSignals, todoText, plan, yearBand, irpPlan, kidsSignal, missingWeekdays, parseCsv, freshen };   // 자동 검증용
+window.__signal = { computeSignals, todoText, plan, yearBand, irpPlan, kidsSignal, kidsTier, missingWeekdays, parseCsv, freshen };   // 자동 검증용
 })();
 </script>
 <script src="btc.js"></script>

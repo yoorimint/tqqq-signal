@@ -71,6 +71,7 @@
   .cap .note { display: block; font-size: 12.5px; margin-top: 2px; }
   .cap .note:empty { display: none; }
   .hint.mw:empty { display: none; }
+  label.f > .sub { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
   #mbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: space-between; align-items: center; gap: 10px;
           background: var(--card); border-top: 1px solid var(--line); padding: 10px 16px; box-shadow: 0 -2px 8px rgba(0,0,0,.08); }
   #mbar b { font-size: 17px; }
@@ -82,7 +83,7 @@
 </head>
 <body>
 <header>
-  <h1>연말정산 환급 시뮬레이터 <small class="muted">2026년 귀속 (2027년 1~2월 정산) · v2026.12.13-3</small></h1>
+  <h1>연말정산 환급 시뮬레이터 <small class="muted">2026년 귀속 (2027년 1~2월 정산) · v2026.12.13-4</small></h1>
   <p>입력한 값은 이 브라우저 안에서만 계산되고 어디로도 보내지 않습니다. 다음에 열 때를 위해 이 기기의 브라우저에만 저장됩니다.</p>
 </header>
 
@@ -137,11 +138,11 @@
   <div class="card">
     <h2>카드·현금영수증 사용액 <small>본인 + 소득요건 충족 가족(형제자매 제외)</small></h2>
     <div class="grid">
-      <label class="f"><span class="t">신용카드</span><input type="text" class="money" data-path="card.credit" inputmode="numeric"><span class="hint">아래 칸에 넣은 금액은 빼고</span></label>
-      <label class="f"><span class="t">체크카드·현금영수증</span><input type="text" class="money" data-path="card.debit" inputmode="numeric"></label>
-      <label class="f"><span class="t">도서·공연·박물관·영화·신문·체육시설</span><input type="text" class="money" data-path="card.culture" inputmode="numeric"></label>
-      <label class="f"><span class="t">전통시장</span><input type="text" class="money" data-path="card.market" inputmode="numeric"></label>
-      <label class="f"><span class="t">대중교통</span><input type="text" class="money" data-path="card.transit" inputmode="numeric"></label>
+      <label class="f"><span class="t">신용카드</span><span class="sub">아래 도서·공연, 전통시장, 대중교통에서 쓴 건 빼고</span><input type="text" class="money" data-path="card.credit" inputmode="numeric"></label>
+      <label class="f"><span class="t">체크카드·현금영수증</span><span class="sub">둘 합계. 아래 도서·공연, 전통시장, 대중교통에서 쓴 건 빼고</span><input type="text" class="money" data-path="card.debit" inputmode="numeric"></label>
+      <label class="f"><span class="t">도서·공연·박물관·영화·신문·체육시설</span><span class="sub">신용·체크·현금영수증 상관없이 여기서 쓴 돈 전부. 위 칸엔 넣지 마세요</span><input type="text" class="money" data-path="card.culture" inputmode="numeric"></label>
+      <label class="f"><span class="t">전통시장</span><span class="sub">신용·체크·현금영수증 상관없이 전통시장에서 쓴 돈 전부. 위 칸엔 넣지 마세요</span><input type="text" class="money" data-path="card.market" inputmode="numeric"></label>
+      <label class="f"><span class="t">대중교통</span><span class="sub">버스·지하철 등. 신용·체크·현금영수증 상관없이 전부. 위 칸엔 넣지 마세요</span><input type="text" class="money" data-path="card.transit" inputmode="numeric"></label>
     </div>
   </div>
 
@@ -845,9 +846,17 @@
     const allFull = r => r.deduction >= r.baseLimit + r.extraLimit;
     const extraGoal = (key, label) => {
       if (allFull(now)) return goalOf('카드 공제 한도 꽉 참. 더 써도 공제 그대로', `기본 ${man(now.baseLimit)} + 추가 ${man(now.extraLimit)}이 다 찼어요.`);
-      const add = extraSpendUntil(G, card, kids, key, allFull, R);
+      // 꽉 채우는 금액 = 기본한도 채우는 데 드는 돈 + 남은 추가한도 ÷ 공제율 (계산이 보이게 나눠서 표시)
+      const rate = C.rates[key];
+      const baseAdd = now.baseDed >= now.baseLimit ? 0
+        : extraSpendUntil(G, card, kids, key, r => r.baseDed >= r.baseLimit, R);
+      const extraLeft = pos(now.extraLimit - now.extraDed);
+      const extraAdd = ceilMan(extraLeft / rate);
+      const add = baseAdd + extraAdd;
+      const how = (baseAdd > 0 ? `기본한도 채우는 데 ${man(baseAdd)} + ` : '')
+        + `추가한도 ${man(extraLeft)} ÷ ${pct(rate)} = ${man(extraAdd)}.`;
       return goalOf(`${label} 최대 ${man(v(key) + add)}${v(key) > 0 ? `\n→ ${man(add)} 더 쓰면 꽉 참` : ''}`,
-        `카드 공제 한도(기본 ${man(now.baseLimit)} + 추가 ${man(now.extraLimit)}) 기준.${taxTxt(key, add)} 추가한도는 ${extraWith} 합쳐서예요.`);
+        `${how}${taxTxt(key, add)} 추가한도는 ${extraWith} 합쳐서예요.`);
     };
     g.culture = cultureOk ? extraGoal('culture', '도서·공연 등')
       : goalOf('신용카드와 같이 계산돼요', `총급여 ${man(C.cultureMaxGross)} 초과라 공제율 ${pct(C.rates.credit)}.`);

@@ -142,6 +142,17 @@ eq('칸 신용 초과', F1c['card.credit'].goal, '신용카드 최대 3,750만�
 const F3 = E.fieldGuides(st(50e6, { credit: 12.5e6, debit: 20e6 }), R);
 eq('칸 체크 꽉 참', F3['card.debit'].goal.startsWith('기본한도 꽉 참'), true);
 eq('칸 시장 최대', F3['card.market'].goal, '전통시장 최대 750만원');
+eq('칸 시장 계산식', F3['card.market'].note.startsWith('추가한도 300만원 ÷ 40% = 750만원.'), true);
+// 기본한도가 덜 찬 경우: 기본 채우는 돈 + 추가한도 ÷ 40%, 그만큼 쓰면 실제로 한도가 꽉 차야 한다
+const cM = { credit: 30e6, debit: 10e6 };
+const F4 = E.fieldGuides(st(150e6, cM), R);
+eq('칸 시장 기본 덜 참', F4['card.market'].goal, '전통시장 최대 1,063만원');
+eq('칸 시장 계산식 2', F4['card.market'].note.startsWith('기본한도 채우는 데 563만원 + 추가한도 200만원 ÷ 40% = 500만원.'), true);
+const kM = st(150e6, cM).dependents.filter(d => d.relation === 'child').length;
+const fM = E.cardDeduction(150e6, Object.assign({}, cM, { market: 10.63e6 }), kM, R);
+eq('칸 시장 그만큼 쓰면 꽉 참', fM.deduction >= fM.baseLimit + fM.extraLimit, true);
+const F5 = E.fieldGuides(st(50e6, { credit: 12.5e6, debit: 20e6 }), R);
+eq('칸 문화 계산식', F5['card.culture'].note.startsWith('추가한도 300만원 ÷ 30% = 1,000만원.'), true);
 const P1 = E.fieldGuides(Object.assign(st(50e6, {}), { pension: { saving: 3e6 } }), R);
 eq('칸 연금저축 최대', P1['pension.saving'].goal, '연금저축은 최대 600만원까지\n→ 300만원 더 넣으면 꽉 참');
 eq('칸 IRP 최대', P1['pension.irp'].goal, 'IRP는 최대 600만원까지');

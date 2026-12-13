@@ -732,7 +732,7 @@
 
     // 5) 의료비 3% 문턱
     if (cur.medical.total > 0 && cur.medical.credit === 0) {
-      out.push({ kind: 'info', text: `의료비 ${won(cur.medical.total)}가 총급여 3%(${won(cur.medical.threshold)})를 넘지 못해 공제가 0원이에요. 맞벌이라면 급여가 적은 쪽으로 몰면 문턱이 낮아집니다.` });
+      out.push({ kind: 'info', text: `의료비 합계(${won(cur.medical.total)})가 총급여 3%(${won(cur.medical.threshold)})를 넘지 못해 공제가 0원이에요. 맞벌이라면 급여가 적은 쪽으로 몰면 문턱이 낮아집니다.` });
     }
 
     // 6) 월세 안내

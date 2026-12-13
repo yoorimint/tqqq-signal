@@ -97,22 +97,38 @@ eq('한부모 체크', E.computePerson({ gross: 40e6, self: { singleParent: true
 eq('부녀자', E.computePerson({ gross: 40e6, self: { female: true, hasSpouse: true } }, R).personal.total, 2000000);
 eq('부녀자 소득초과', E.computePerson({ gross: 50e6, self: { female: true, hasSpouse: true } }, R).personal.total, 1500000);
 
-// 칸별 공제 안내 (fieldGuides / cardPlan)
+// 칸별 공제 안내 / 카드 결론 (fieldGuides / cardAdvice)
 eq('man 만원', E.man(39166667), '3,916.7만원'); eq('man 억', E.man(120000000), '1억 2,000만원'); eq('man 소액', E.man(49500), '49,500원');
-const GS = { gross: 50e6, self: {}, dependents: [{ relation: 'child', birthYear: 2015 }, { relation: 'child', birthYear: 2020 }],
-  card: { credit: 15e6, debit: 5e6, culture: 3e5, market: 5e5, transit: 7e5 }, pension: {}, housing: {}, donation: {}, rent: {}, spouse: {} };
-const GG = E.fieldGuides(GS, R);
-eq('guide 문턱 금액', GG['card.summary'].includes('총급여 25%(1,250만원)는 최대가 아니라'), true);
-eq('guide 자녀 가산 한도', GG['card.summary'].includes('기본 400만원(자녀 2명 가산 포함)'), true);
-eq('guide 신용카드 꽉 참', GG['card.credit'].includes('3,917만원을 쓸 때 기본한도 400만원'), true);   // 1,250 + 400/0.15
-eq('guide 체크카드 꽉 참', GG['card.debit'].includes('2,584만원을 쓸 때'), true);                     // 1,250 + 400/0.3
-eq('guide 연금저축', GG['pension.saving'], '600만원까지 반영, 세액공제 15%. 세금 최대 99만원 감소(지방소득세 포함).');
-eq('guide 9천 월세 불가', E.fieldGuides(Object.assign({}, GS, { gross: 90e6 }), R)['rent.amount'].includes('초과라'), true);
-// cardPlan 금액이 실제 엔진 계산과 맞는지: 안내한 만큼 체크카드를 더 쓰면 기본한도가 꽉 찬다
-const gKids = E.computePerson(GS, R).childCardCount;
-const need = E.extraSpendUntil(50e6, GS.card, gKids, 'debit', r => r.baseDed >= r.baseLimit, R);
-eq('plan 체크 추가액', need, 5190000);
-eq('plan 추가 후 꽉 참', E.cardDeduction(50e6, Object.assign({}, GS.card, { debit: GS.card.debit + need }), gKids, R).baseDed, 4000000);
-eq('plan 1만원 덜 쓰면 미달', E.cardDeduction(50e6, Object.assign({}, GS.card, { debit: GS.card.debit + need - 10000 }), gKids, R).baseDed < 4000000, true);
-eq('plan 3단계', E.cardPlan(GS, R)[2].includes('1,139만원 더 쓰면'), true);
+const kidsDeps = [{ relation: 'child', birthYear: 2015 }, { relation: 'child', birthYear: 2020 }];
+const st = (gross, card) => ({ gross, self: {}, dependents: kidsDeps, card, pension: {}, housing: {}, donation: {}, rent: {}, spouse: {} });
+const check = (name, gross, card, key, test, want) => {
+  const kids = E.computePerson(st(gross, card), R).childCardCount;
+  const need = E.extraSpendUntil(gross, card, kids, key, test, R);
+  eq(name + ' 추가액', need, want);
+  if (need) {   // 안내한 만큼 쓰면 꽉 차고, 1만원 덜 쓰면 안 찬다
+    const at = x => E.cardDeduction(gross, Object.assign({}, card, { [key]: (card[key] || 0) + x }), kids, R);
+    eq(name + ' 꽉 참', test(at(need)), true); eq(name + ' 1만원 덜', test(at(need - 10000)), false);
+  }
+};
+const full = r => r.baseDed >= r.baseLimit;
+// 사례 1: 총급여 1억5천, 자녀 2, 신용카드 2,000만 → 문턱 3,750만까지 1,750만 + 체크 1,000만 = 2,750만
+check('1.5억 체크', 150e6, { credit: 20e6 }, 'debit', full, 27500000);
+const A1 = E.cardAdvice(st(150e6, { credit: 20e6 }), R);
+eq('1.5억 신용 최대', A1[0].startsWith('신용카드는 3,750만원(총급여 25%)까지만'), true);
+eq('1.5억 체크 더', A1[1].includes('체크카드·현금영수증으로 2,750만원 더 쓰면 기본한도 300만원이 꽉 차요'), true);
+eq('1.5억 문턱 남음', A1[1].includes('이 중 1,750만원(문턱까지)은 신용카드로'), true);
+eq('1.5억 추가한도', A1[2].includes('전통시장·대중교통으로 500만원 더 쓰면 추가한도 200만원'), true);
+// 사례 2: 5천만, 자녀 2, 신용 1,500 + 체크 500 + 문화 30 + 시장 50 + 교통 70
+const card2 = { credit: 15e6, debit: 5e6, culture: 3e5, market: 5e5, transit: 7e5 };
+check('5천 체크', 50e6, card2, 'debit', full, 5190000);
+const A2 = E.cardAdvice(st(50e6, card2), R);
+eq('5천 신용 초과 안내', A2[1].includes('신용카드는 이미 문턱보다 250만원 더 썼으니'), true);
+eq('5천 추가한도 조사', A2[2].includes('전통시장·대중교통·문화로 750만원'), true);
+// 사례 3: 기본한도 이미 꽉 참 (5천만, 신용 1,250 + 체크 2,000)
+const A3 = E.cardAdvice(st(50e6, { credit: 12.5e6, debit: 20e6 }), R);
+eq('꽉 참 안내', A3[1].includes('기본한도 400만원이 다 찼어요'), true);
+eq('꽉 참 후 시장', A3[2].includes('750만원 더 쓰면 추가한도 300만원'), true);
+eq('총급여 없음', E.cardAdvice(st(0, {}), R).length, 1);
+eq('연금 안내', E.fieldGuides(st(50e6, {}), R)['pension.saving'], '600만원까지 반영, 세액공제 15%. 세금 최대 99만원 감소(지방소득세 포함).');
+eq('9천 월세 불가', E.fieldGuides(st(90e6, {}), R)['rent.amount'].includes('초과라'), true);
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');

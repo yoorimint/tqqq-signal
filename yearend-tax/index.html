@@ -65,6 +65,7 @@
   .hidden { display: none !important; }
   .cap { font-size: 12.5px; line-height: 1.5; color: var(--text); background: var(--chip); border-radius: 8px; padding: 6px 9px; }
   .cap:empty { display: none; }
+  .cap.advice { white-space: pre-line; font-size: 14px; border-left: 3px solid var(--accent); }
   .plan { margin: 10px 0 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; }
   .plan li { border-left: 3px solid var(--accent); padding: 2px 0 2px 9px; }
 </style>
@@ -125,7 +126,7 @@
 
   <div class="card">
     <h2>카드·현금영수증 사용액 <small>본인 + 소득요건 충족 가족(형제자매 제외)</small></h2>
-    <p class="cap" data-cap="card.summary" style="margin:0 0 12px"></p>
+    <p class="cap advice" data-cap="card.summary" style="margin:0 0 12px"></p>
     <div class="grid">
       <label class="f"><span class="t">신용카드</span><input type="text" class="money" data-path="card.credit" inputmode="numeric"><span class="hint">아래 칸에 넣은 금액은 빼고</span></label>
       <label class="f"><span class="t">체크카드·현금영수증</span><input type="text" class="money" data-path="card.debit" inputmode="numeric"></label>
@@ -781,26 +782,57 @@
   function cardTier(gross, kids, R) {
     const t = R.card.tiers.find(x => gross <= x.maxGross);
     const n = Math.min(kids, t.maxChildren);
-    return { t, kidsCounted: n, base: t.base + t.perChild * n, extraWith: (t.extraIncludesCulture && gross <= R.card.cultureMaxGross) ? '전통시장·대중교통·문화' : '전통시장·대중교통' };
+    return { t, kidsCounted: n, base: t.base + t.perChild * n, extraWith: (t.extraIncludesCulture && gross <= R.card.cultureMaxGross) ? '전통시장·대중교통·문화' : '전통시장·대중교통',
+             extraWithRo: (t.extraIncludesCulture && gross <= R.card.cultureMaxGross) ? '전통시장·대중교통·문화로' : '전통시장·대중교통으로' };
   }
 
-  function cardGuides(gross, kids, marginal, R) {
+  // 칸별 짧은 안내 (공제율만). 얼마를 더 써야 하는지는 cardAdvice가 입력값 기준으로 계산
+  function cardGuides(gross, kids, R) {
     const C = R.card, known = gross > 0, k = cardTier(gross, kids, R);
     const T = floor(gross * C.thresholdRate);
-    const tTxt = `총급여 ${pct(C.thresholdRate)}${known ? `(${man(T)})` : ''}`;
-    const fill = rate => known ? ` 이 칸으로만 쓴다면 ${man(ceilMan(T + k.base / rate))}을 쓸 때 기본한도 ${man(k.base)}이 꽉 차요.` : '';
     const cultureOk = !known || gross <= C.cultureMaxGross;
-    const extraTxt = rate => `기본한도를 넘은 분은 ${k.extraWith} 합쳐 추가한도 ${man(k.t.extra)}까지 더 공제돼요 (이 칸만으로는 기본한도를 채운 뒤 ${man(ceilMan(k.t.extra / rate))}이면 꽉 참).`;
-    const taxTxt = known && marginal ? ` 한도를 다 채우면 지금 세율(${pct(marginal)} 구간)로 세금이 약 ${man((k.base + k.t.extra) * marginal * (1 + R.localTaxRate))} 줄어요.` : '';
     return {
-      summary: `${tTxt}는 최대가 아니라 공제가 시작되는 문턱이에요. 아래 칸을 모두 합친 사용액이 이 문턱을 넘어야 넘는 분부터 공제되고, 문턱은 공제율이 낮은 신용카드부터 채운 걸로 계산해요. 공제 한도는 기본 ${man(k.base)}${k.kidsCounted ? `(자녀 ${k.kidsCounted}명 가산 포함)` : ''}에 ${k.extraWith} 추가 ${man(k.t.extra)}이에요.${taxTxt}`,
-      credit: `공제율 ${pct(C.rates.credit)} (가장 낮음). 총급여 ${pct(C.thresholdRate)} 문턱${known ? `(${man(T)})` : ''}을 채우는 데 먼저 쓰여요.${fill(C.rates.credit)}`,
-      debit: `공제율 ${pct(C.rates.debit)}, 신용카드의 ${C.rates.debit / C.rates.credit}배.${fill(C.rates.debit)}`,
-      culture: cultureOk ? `공제율 ${pct(C.rates.culture)}. 총급여 ${man(C.cultureMaxGross)} 이하만 해당. ${extraTxt(C.rates.culture)}`
-                         : `총급여 ${man(C.cultureMaxGross)} 초과라 이 금액은 신용카드(${pct(C.rates.credit)})로 계산돼요.`,
-      market: `공제율 ${pct(C.rates.market)}. ${extraTxt(C.rates.market)}`,
-      transit: `공제율 ${pct(C.rates.transit)}. ${extraTxt(C.rates.transit)}`,
+      credit: `공제율 ${pct(C.rates.credit)}. 총급여 ${pct(C.thresholdRate)} 문턱${known ? `(${man(T)})` : ''}을 채우는 데 먼저 쓰여요.`,
+      debit: `공제율 ${pct(C.rates.debit)} (신용카드의 ${C.rates.debit / C.rates.credit}배).`,
+      culture: cultureOk ? `공제율 ${pct(C.rates.culture)} (총급여 ${man(C.cultureMaxGross)} 이하만). 추가한도 ${man(k.t.extra)} 대상.`
+                         : `총급여 ${man(C.cultureMaxGross)} 초과라 신용카드(${pct(C.rates.credit)})로 계산돼요.`,
+      market: `공제율 ${pct(C.rates.market)}. 추가한도 ${man(k.t.extra)} 대상.`,
+      transit: `공제율 ${pct(C.rates.transit)}. 추가한도 ${man(k.t.extra)} 대상.`,
     };
+  }
+
+  /* ---------- 카드 결론: 신용카드는 얼마까지, 체크카드로 얼마 더 (입력값 기준) ---------- */
+  function cardAdvice(state, R) {
+    R = R || TAX_RULES;
+    const me = computeCouple(state, null, R).me, G = me.gross;
+    if (!(G > 0)) return ['총급여를 넣으면 신용카드는 얼마까지 쓰고, 체크카드·현금영수증으로 얼마를 더 써야 공제가 꽉 차는지 계산해 드려요.'];
+    const C = R.card, c = me.card, kids = me.childCardCount, card = Object.assign({}, state.card || {});
+    const k = cardTier(G, kids, R), T = c.threshold;
+    const debitRate = `${C.rates.debit / C.rates.credit}배`;
+    const out = [`신용카드는 ${man(T)}(총급여 ${pct(C.thresholdRate)})까지만 쓰는 게 유리해요. 그 위로는 체크카드·현금영수증이 공제가 ${debitRate}예요.`];
+
+    if (c.baseDed < c.baseLimit) {
+      const debit = extraSpendUntil(G, card, kids, 'debit', r => r.baseDed >= r.baseLimit, R);
+      let line = `지금 ${man(c.total)} 썼어요. 체크카드·현금영수증으로 ${man(debit)} 더 쓰면 기본한도 ${man(c.baseLimit)}이 꽉 차요.`;
+      if (c.shortfall > 0) line += ` 이 중 ${man(c.shortfall)}(문턱까지)은 신용카드로 써도 결과가 같아요.`;
+      else if (c.amounts.credit > T) line += ` 신용카드는 이미 문턱보다 ${man(c.amounts.credit - T)} 더 썼으니 이제부터는 체크카드·현금영수증으로 쓰세요.`;
+      out.push(line);
+      if (c.extraDed < c.extraLimit) {
+        const filled = Object.assign({}, card, { debit: num(card.debit) + debit });
+        const market = extraSpendUntil(G, filled, kids, 'market', r => r.deduction >= r.baseLimit + r.extraLimit, R);
+        if (market) out.push(`그 뒤 ${k.extraWithRo} ${man(market)} 더 쓰면 추가한도 ${man(c.extraLimit)}까지 꽉 차요. 일반 결제는 기본한도가 차면 더 써도 공제가 안 늘어요.`);
+      }
+    } else {
+      out.push(`지금 ${man(c.total)} 써서 기본한도 ${man(c.baseLimit)}이 다 찼어요. 일반 결제는 더 써도 공제가 안 늘어요.`);
+      if (c.extraDed < c.extraLimit) {
+        const market = extraSpendUntil(G, card, kids, 'market', r => r.deduction >= r.baseLimit + r.extraLimit, R);
+        out.push(`${k.extraWithRo} ${man(market)} 더 쓰면 추가한도 ${man(c.extraLimit)}까지 꽉 차요.`);
+      } else {
+        out.push(`추가한도 ${man(c.extraLimit)}도 다 찼어요. 카드를 더 써도 공제는 안 늘어요.`);
+      }
+    }
+    if (me.result.decided === 0) out.push('결정세액이 이미 0원이라 지금은 카드를 더 써도 환급이 늘지 않아요.');
+    return out;
   }
 
   function fieldGuides(state, R) {
@@ -811,8 +843,9 @@
     const cut = cred => `세금 최대 ${man(cred * L)} 감소(지방소득세 포함).`;
     const g = {};
 
-    const cg = cardGuides(G, me.childCardCount, me.marginal, R);
+    const cg = cardGuides(G, me.childCardCount, R);
     Object.keys(cg).forEach(k => { g['card.' + k] = cg[k]; });
+    g['card.summary'] = cardAdvice(state, R).join('\n\n');
 
     // 연금계좌
     const PN = R.pension;
@@ -872,7 +905,7 @@
     // 맞벌이 배우자 칸
     if (couple.spouse) {
       const sp = couple.spouse;
-      const sg = cardGuides(sp.gross, sp.childCardCount, sp.marginal, R);
+      const sg = cardGuides(sp.gross, sp.childCardCount, R);
       g['spouse.credit'] = `배우자 기준: ${sg.credit}`;
       g['spouse.debit'] = `배우자 기준: ${sg.debit}`;
       g['spouse.pension'] = `합쳐 ${man(PN.totalLimit)}까지(연금저축은 ${man(PN.savingLimit)}까지) 반영, 세액공제 ${pct(sp.pensionRate)}. 다 채우면 ${cut(PN.totalLimit * sp.pensionRate)}`;
@@ -880,41 +913,11 @@
     return g;
   }
 
-  /* ---------- 카드 쓰는 순서 (현재 입력 기준 금액) ---------- */
-  function cardPlan(state, R) {
-    R = R || TAX_RULES;
-    const me = computeCouple(state, null, R).me;
-    if (!(me.gross > 0)) return [];
-    const C = R.card, c = me.card, kids = me.childCardCount, card = state.card || {};
-    const L = 1 + R.localTaxRate, mr = me.marginal;
-    const per = rate => man(1000000 * rate * mr * L);
-    const out = [];
-    out.push(c.shortfall > 0
-      ? `1단계 문턱 채우기: 총급여 ${pct(C.thresholdRate)}인 ${man(c.threshold)}까지는 어떤 카드로 써도 공제가 0원이에요. 지금 ${man(c.total)} 써서 ${man(c.shortfall)} 남았으니, 이만큼은 포인트·할인 혜택이 큰 신용카드로 쓰는 게 유리해요.`
-      : `1단계 문턱 채우기: 총급여 ${pct(C.thresholdRate)}인 ${man(c.threshold)}을 이미 넘었어요 (지금 ${man(c.total)}).`);
-    if (c.baseDed < c.baseLimit) {
-      const debit = extraSpendUntil(me.gross, card, kids, 'debit', r => r.baseDed >= r.baseLimit, R);
-      const credit = extraSpendUntil(me.gross, card, kids, 'credit', r => r.baseDed >= r.baseLimit, R);
-      out.push(`2단계 기본한도 채우기: 문턱을 넘는 분부터는 체크카드·현금영수증(${pct(C.rates.debit)})이 신용카드(${pct(C.rates.credit)})보다 공제가 ${C.rates.debit / C.rates.credit}배예요. 기본한도 ${man(c.baseLimit)} 중 ${man(c.baseLimit - c.baseDed)} 남았고, 체크카드로 ${man(debit)} 더 쓰면 꽉 차요 (신용카드면 ${man(credit)}).${mr ? ` 지금 세율이면 100만원당 체크카드는 세금 약 ${per(C.rates.debit)}, 신용카드는 ${per(C.rates.credit)} 줄어요.` : ''}`);
-    } else {
-      out.push(`2단계 기본한도 채우기: 기본한도 ${man(c.baseLimit)}을 다 채웠어요. 일반 결제는 더 써도 공제가 늘지 않아요.`);
-    }
-    const k = cardTier(me.gross, kids, R);
-    if (c.extraDed < c.extraLimit) {
-      const total = c.baseLimit + c.extraLimit;
-      const market = extraSpendUntil(me.gross, card, kids, 'market', r => r.deduction >= total, R);
-      out.push(`3단계 추가한도: 기본한도를 넘은 분은 ${k.extraWith} 사용분만 추가한도 ${man(c.extraLimit)}까지 더 공제돼요 (지금 ${man(c.extraDed)} 반영).${market !== null ? ` 지금부터 전통시장·대중교통으로만 쓴다면 ${man(market)} 더 쓰면 추가한도까지 꽉 차요.` : ''}`);
-    } else {
-      out.push(`3단계 추가한도: 추가한도 ${man(c.extraLimit)}도 다 채웠어요. 카드를 더 써도 공제는 늘지 않아요.`);
-    }
-    return out;
-  }
-
   root.TaxEngine = {
     TAX_RULES, earnedIncomeDeduction, progressiveTax, earnedIncomeCredit, estimateSocial,
     classifyDependent, cardDeduction, medicalCredit, donationCredits, housingDeduction,
     computePerson, computeCouple, buildPeople, bestAssignment, suggestions, won,
-    man, fieldGuides, cardGuides, cardPlan, extraSpendUntil,
+    man, fieldGuides, cardGuides, cardAdvice, extraSpendUntil,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -1201,8 +1204,8 @@
         ${row('추가공제 (한도 ' + won(c.extraLimit) + ')', won(c.extraDed), 'sub')}
         ${row('카드 소득공제', won(c.deduction), 'sum')}
       </table>
-      <h2 style="margin-top:14px">카드 쓰는 순서</h2>
-      <ol class="plan">${E.cardPlan(state, R).map(t => `<li>${t}</li>`).join('')}</ol>
+      <h2 style="margin-top:14px">카드 결론</h2>
+      <ol class="plan">${E.cardAdvice(state, R).map(t => `<li>${t}</li>`).join('')}</ol>
     </div>`;
 
     if (couple.spouse) {

@@ -63,9 +63,16 @@
   footer a { color: var(--accent); }
   .who { display: flex; gap: 10px; font-size: 13px; }
   .hidden { display: none !important; }
-  .cap { font-size: 12.5px; line-height: 1.5; color: var(--text); background: var(--chip); border-radius: 8px; padding: 6px 9px; }
-  .cap:empty { display: none; }
-  .cap.advice { white-space: pre-line; font-size: 14px; border-left: 3px solid var(--accent); }
+  .cap { display: block; line-height: 1.45; color: var(--text); background: var(--chip); border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; padding: 6px 9px; }
+  .cap .goal { display: block; font-size: 15px; color: var(--accent); }
+  .cap .note { display: block; font-size: 12.5px; margin-top: 2px; }
+  .cap .note:empty { display: none; }
+  .hint.mw:empty { display: none; }
+  #mbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+          background: var(--card); border-top: 1px solid var(--line); padding: 10px 16px; box-shadow: 0 -2px 8px rgba(0,0,0,.08); }
+  #mbar b { font-size: 17px; }
+  @media (max-width: 900px) { body { padding-bottom: 64px; } }
+  @media (min-width: 901px) { #mbar { display: none !important; } }
   .plan { margin: 10px 0 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; }
   .plan li { border-left: 3px solid var(--accent); padding: 2px 0 2px 9px; }
 </style>
@@ -126,7 +133,6 @@
 
   <div class="card">
     <h2>카드·현금영수증 사용액 <small>본인 + 소득요건 충족 가족(형제자매 제외)</small></h2>
-    <p class="cap advice" data-cap="card.summary" style="margin:0 0 12px"></p>
     <div class="grid">
       <label class="f"><span class="t">신용카드</span><input type="text" class="money" data-path="card.credit" inputmode="numeric"><span class="hint">아래 칸에 넣은 금액은 빼고</span></label>
       <label class="f"><span class="t">체크카드·현금영수증</span><input type="text" class="money" data-path="card.debit" inputmode="numeric"></label>
@@ -208,6 +214,7 @@
 
 <aside><div class="sticky" id="result"></div></aside>
 </main>
+<div id="mbar" class="hidden"><span id="mbarText"></span><button class="btn small primary" id="mbarGo">결과 보기</button></div>
 
 <footer>
   <div class="card">
@@ -786,19 +793,64 @@
              extraWithRo: (t.extraIncludesCulture && gross <= R.card.cultureMaxGross) ? '전통시장·대중교통·문화로' : '전통시장·대중교통으로' };
   }
 
-  // 칸별 짧은 안내 (공제율만). 얼마를 더 써야 하는지는 cardAdvice가 입력값 기준으로 계산
-  function cardGuides(gross, kids, R) {
-    const C = R.card, known = gross > 0, k = cardTier(gross, kids, R);
-    const T = floor(gross * C.thresholdRate);
-    const cultureOk = !known || gross <= C.cultureMaxGross;
-    return {
-      credit: `공제율 ${pct(C.rates.credit)}. 총급여 ${pct(C.thresholdRate)} 문턱${known ? `(${man(T)})` : ''}을 채우는 데 먼저 쓰여요.`,
-      debit: `공제율 ${pct(C.rates.debit)} (신용카드의 ${C.rates.debit / C.rates.credit}배).`,
-      culture: cultureOk ? `공제율 ${pct(C.rates.culture)} (총급여 ${man(C.cultureMaxGross)} 이하만). 추가한도 ${man(k.t.extra)} 대상.`
-                         : `총급여 ${man(C.cultureMaxGross)} 초과라 신용카드(${pct(C.rates.credit)})로 계산돼요.`,
-      market: `공제율 ${pct(C.rates.market)}. 추가한도 ${man(k.t.extra)} 대상.`,
-      transit: `공제율 ${pct(C.rates.transit)}. 추가한도 ${man(k.t.extra)} 대상.`,
+  /* ---------- 입력칸 바로 아래 목표: { goal: 굵은 한 줄, note: 작은 한 줄 } ---------- */
+  const goalOf = (goal, note) => ({ goal, note: note || '' });
+
+  // 카드 칸별 목표. gainOf(key, add): 그 칸에 add를 더하면 줄어드는 세금 (없으면 생략)
+  function cardGoals(G, card, kids, R, gainOf) {
+    const C = R.card, g = {};
+    card = card || {};
+    const v = k => num(card[k]);
+    const cultureOk = G <= C.cultureMaxGross;
+    const extraWith = cultureOk ? '전통시장·대중교통·문화' : '전통시장·대중교통';
+    if (!(G > 0)) {
+      g.credit = goalOf('총급여를 넣으면 신용카드 최대 금액이 나와요');
+      g.debit = goalOf(`공제율 ${pct(C.rates.debit)} (신용카드의 ${C.rates.debit / C.rates.credit}배)`);
+      g.culture = goalOf(`공제율 ${pct(C.rates.culture)} (총급여 ${man(C.cultureMaxGross)} 이하만)`);
+      g.market = goalOf(`공제율 ${pct(C.rates.market)}`);
+      g.transit = goalOf(`공제율 ${pct(C.rates.transit)}`);
+      return g;
+    }
+    const now = cardDeduction(G, card, kids, R), T = now.threshold;
+    // gainOf(key, add) → { gain: 줄어드는 세금, zero: 그때 결정세액이 0원인지 }
+    const taxTxt = (key, add) => {
+      if (!gainOf || !(add > 0)) return '';
+      const r = gainOf(key, add);
+      if (r.now0) return ' 결정세액이 이미 0원이라 더 써도 환급은 안 늘어요.';
+      return r.gain > 0 ? ` 세금 ${man(r.gain)} 줄어요${r.zero ? '(결정세액 0원이 돼요)' : ''}.` : '';
     };
+
+    // 신용카드: 총급여 25%까지
+    const cr = v('credit');
+    g.credit = goalOf(`신용카드는 최대 ${man(T)}까지`,
+      cr > T ? `${man(cr - T)} 넘게 썼어요. 넘는 돈은 체크카드·현금영수증이 공제 ${C.rates.debit / C.rates.credit}배예요.`
+      : `총급여 ${pct(C.thresholdRate)}까지는 공제가 없으니 혜택 좋은 신용카드로.${cr > 0 ? ` ${man(T - cr)} 남았어요.` : ''}`);
+
+    // 체크카드·현금영수증: 기본한도가 꽉 차는 금액
+    const full = now.baseDed >= now.baseLimit;
+    if (full) {
+      g.debit = goalOf('기본한도 꽉 참. 더 써도 공제 그대로', `기본한도 ${man(now.baseLimit)}이 다 찼어요.`);
+    } else {
+      const add = extraSpendUntil(G, card, kids, 'debit', r => r.baseDed >= r.baseLimit, R);
+      const gap = pos(T - cr - v('debit') - (cultureOk ? v('culture') : 0) - v('market') - v('transit'));
+      const share = cr < T && gap > 0 ? ` 이 중 ${man(Math.min(gap, add))}은 신용카드로 써도 같아요.` : '';
+      g.debit = goalOf(`체크카드·현금영수증은 최대 ${man(v('debit') + add)}까지`,
+        `${v('debit') > 0 ? `${man(add)} 더 쓰면` : '여기까지 쓰면'} 기본한도 ${man(now.baseLimit)} 꽉 차요.${taxTxt('debit', add)}${share}`);
+    }
+
+    // 도서·공연 / 전통시장 / 대중교통: 기본+추가한도가 꽉 차는 금액
+    const allFull = r => r.deduction >= r.baseLimit + r.extraLimit;
+    const extraGoal = (key, label) => {
+      if (allFull(now)) return goalOf('카드 공제 한도 꽉 참. 더 써도 공제 그대로', `기본 ${man(now.baseLimit)} + 추가 ${man(now.extraLimit)}이 다 찼어요.`);
+      const add = extraSpendUntil(G, card, kids, key, allFull, R);
+      return goalOf(`${label}은 최대 ${man(v(key) + add)}까지`,
+        `${v(key) > 0 ? `${man(add)} 더 쓰면` : '여기까지 쓰면'} 카드 공제가 한도(기본 ${man(now.baseLimit)} + 추가 ${man(now.extraLimit)})까지 꽉 차요.${taxTxt(key, add)} 추가한도는 ${extraWith} 합쳐서예요.`);
+    };
+    g.culture = cultureOk ? extraGoal('culture', '도서·공연 등')
+      : goalOf('신용카드와 같이 계산돼요', `총급여 ${man(C.cultureMaxGross)} 초과라 공제율 ${pct(C.rates.credit)}.`);
+    g.market = extraGoal('market', '전통시장');
+    g.transit = extraGoal('transit', '대중교통');
+    return g;
   }
 
   /* ---------- 카드 결론: 신용카드는 얼마까지, 체크카드로 얼마 더 (입력값 기준) ---------- */
@@ -839,76 +891,145 @@
     R = R || TAX_RULES;
     const couple = computeCouple(state, null, R);
     const me = couple.me, G = me.gross, known = G > 0, EI = me.earnedIncome;
+    const zero = known && me.result.decided === 0;
     const L = 1 + R.localTaxRate;
-    const cut = cred => `세금 최대 ${man(cred * L)} 감소(지방소득세 포함).`;
+    const base = me.totalTax;
+    const taxWith = mutate => { const s = clone(state); mutate(s); return myTax(s, R); };
+    const gainBy = mutate => (known ? pos(base - taxWith(mutate)) : 0);   // 이렇게 바꾸면 줄어드는 세금
+    const cutNow = mutate => (known ? pos(taxWith(mutate) - base) : 0);   // 이 칸 덕분에 지금 줄어든 세금
+    const taxTxt = n => (n > 0 ? ` 세금 ${man(n)} 줄어요.` : '');
+    const zeroTxt = '결정세액이 이미 0원이라 더 넣어도 환급은 안 늘어요.';
+    const add = (path, x) => s => { const ks = path.split('.'), last = ks.pop(); const o = ks.reduce((a, k) => a[k], s); o[last] = num(o[last]) + x; };
+    const left = (cur, max, unit) => cur > max ? `${man(cur - max)}은 공제 안 돼요.` : cur > 0 ? `${man(max - cur)} 남았어요.` : (unit || '');
     const g = {};
 
-    const cg = cardGuides(G, me.childCardCount, R);
+    // 카드
+    const cg = cardGoals(G, state.card, me.childCardCount, R, (k, x) => {
+      const s = clone(state); add('card.' + k, x)(s);
+      const after = computeCouple(s, null, R).me;
+      return { gain: pos(base - after.totalTax), zero: after.result.decided === 0, now0: zero };
+    });
     Object.keys(cg).forEach(k => { g['card.' + k] = cg[k]; });
-    g['card.summary'] = cardAdvice(state, R).join('\n\n');
 
-    // 연금계좌
-    const PN = R.pension;
-    const pr = known ? me.pensionRate : PN.rateLow;
-    const prTxt = known ? pct(pr) : `${pct(PN.rateLow)}(총급여 ${man(PN.lowGross)} 초과면 ${pct(PN.rateHigh)})`;
-    g['pension.saving'] = `${man(PN.savingLimit)}까지 반영, 세액공제 ${prTxt}. ${cut(PN.savingLimit * pr)}`;
-    g['pension.irp'] = `연금저축과 합쳐 ${man(PN.totalLimit)}까지 반영 (IRP만 넣으면 IRP로 ${man(PN.totalLimit)}). 세액공제 ${prTxt}. 다 채우면 ${cut(PN.totalLimit * pr)}`;
-    g['pension.isa'] = `전환액의 ${pct(PN.isaRate)}를 최대 ${man(PN.isaMax)}까지 더 반영해요 (${man(PN.isaMax / PN.isaRate)} 전환하면 꽉 참). ${cut(PN.isaMax * pr)}`;
+    // 연금저축·IRP
+    const PN = R.pension, pen = state.pension || {};
+    const sv = num(pen.saving), irp = num(pen.irp);
+    const svMax = Math.min(PN.savingLimit, pos(PN.totalLimit - irp));
+    const irpMax = pos(PN.totalLimit - Math.min(sv, PN.savingLimit));
+    const rateTxt = known ? `공제율 ${pct(me.pensionRate)}` : `공제율 ${pct(PN.rateLow)} (총급여 ${man(PN.lowGross)} 초과면 ${pct(PN.rateHigh)})`;
+    // 넣을수록 줄어드는 세금. 결정세액이 0원이 되면 그 위는 효과가 없으니 효과가 다 나는 최소 금액(1만원 단위)도 찾는다
+    const penPlan = (cur, max, key) => {
+      if (!known || zero || cur >= max) return null;
+      const room = max - cur, full = gainBy(add('pension.' + key, room));
+      let lo = 0, hi = Math.ceil(room / 10000);
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (gainBy(add('pension.' + key, Math.min(mid * 10000, room))) >= full) hi = mid; else lo = mid + 1; }
+      return { room, full, need: Math.min(lo * 10000, room) };
+    };
+    const penGoal = (cur, max, key, label, extra) => {
+      const p = penPlan(cur, max, key);
+      if (p && p.need < p.room) return goalOf(`${label} ${man(cur + p.need)}까지만 효과 있어요`,
+        `${extra}${man(p.need)} ${cur > 0 ? '더 ' : ''}넣으면 세금 ${man(p.full)} 줄고 결정세액이 0원이 돼요. 그 위는 올해 효과 없어요(원래 한도 ${man(max)}).`);
+      let note;
+      if (cur > max) note = `${man(cur - max)}은 공제 안 돼요.`;
+      else if (cur === max && cur > 0) note = `꽉 찼어요. ${rateTxt}.`;
+      else if (zero) note = zeroTxt;
+      else if (!p) note = `${rateTxt}.`;
+      else note = `12월 31일까지 ${man(p.room)} ${cur > 0 ? '더 ' : ''}넣으면 세금 ${man(p.full)} 줄어요. ${rateTxt}.`;
+      return goalOf(`${label} 최대 ${man(max)}까지`, extra + note);
+    };
+    g['pension.saving'] = penGoal(sv, svMax, 'saving', '연금저축은', '');
+    g['pension.irp'] = penGoal(irp, irpMax, 'irp', 'IRP는', `연금저축과 합쳐 ${man(PN.totalLimit)}. `);
+    g['pension.isa'] = goalOf(`최대 ${man(PN.isaMax / PN.isaRate)} 전환분까지 반영`, `전환액의 ${pct(PN.isaRate)}(최대 ${man(PN.isaMax)})를 900만원과 별도로 더 공제해요.`);
 
     // 보험료·의료비·교육비
     const I = R.insurance, M = R.medical, ED = R.education;
-    g.insuranceGeneral = `연 ${man(I.generalLimit)}까지 반영, 세액공제 ${pct(I.generalRate)}. ${cut(I.generalLimit * I.generalRate)}`;
-    g.insuranceDisabled = `연 ${man(I.disabledLimit)}까지 반영, 세액공제 ${pct(I.disabledRate)}. ${cut(I.disabledLimit * I.disabledRate)}`;
-    const mTh = `총급여 ${pct(M.thresholdRate)}${known ? `(${man(G * M.thresholdRate)})` : ''}를 넘는 의료비부터`;
-    g.selfMedical = `${mTh} ${pct(M.rate)} 세액공제. 본인 의료비는 한도 없음.`;
-    g.infertility = `세액공제 ${pct(M.infertilityRate)}, 한도 없음. 총급여 ${pct(M.thresholdRate)} 문턱은 다른 의료비와 합쳐서 따져요.`;
-    g.premature = `세액공제 ${pct(M.prematureRate)}, 한도 없음. 총급여 ${pct(M.thresholdRate)} 문턱은 다른 의료비와 합쳐서 따져요.`;
-    g.selfEducation = `세액공제 ${pct(ED.rate)}, 한도 없음 (대학원 포함).`;
+    g.insuranceGeneral = goalOf(`최대 ${man(I.generalLimit)}까지`, left(num(state.insuranceGeneral), I.generalLimit, `공제율 ${pct(I.generalRate)}.`));
+    g.insuranceDisabled = goalOf(`최대 ${man(I.disabledLimit)}까지`, left(num(state.insuranceDisabled), I.disabledLimit, `공제율 ${pct(I.disabledRate)}.`));
+    const md = me.medical, th = md.threshold;
+    const medNote = !known ? `총급여의 ${pct(M.thresholdRate)}를 넘는 의료비부터 공제돼요.`
+      : md.total <= th ? `가족 것까지 합쳐 지금 ${man(md.total)}. ${man(th - md.total)} 더 넘어야 공제가 시작돼요.`
+      : `가족 것까지 합쳐 ${man(md.total)}, 넘은 ${man(md.total - th)}이 공제 대상.${taxTxt(cutNow(s => { s.selfMedical = 0; s.infertility = 0; s.premature = 0; (s.dependents || []).forEach(d => { d.medical = 0; }); }))}`;
+    g.selfMedical = goalOf(known ? `의료비 합계 ${man(th)} 넘는 분부터 공제 (한도 없음)` : '한도 없음, 공제율 15%', medNote);
+    g.infertility = goalOf(`한도 없음, 공제율 ${pct(M.infertilityRate)}`, known ? `의료비 합계 ${man(th)} 넘는 분부터 공제돼요.` : '');
+    g.premature = goalOf(`한도 없음, 공제율 ${pct(M.prematureRate)}`, known ? `의료비 합계 ${man(th)} 넘는 분부터 공제돼요.` : '');
+    g.selfEducation = goalOf(`한도 없음, 공제율 ${pct(ED.rate)}`, '대학원 포함.');
 
     // 주거
-    const RT = R.rent, H = R.housing;
-    if (known && G > RT.maxGross) g['rent.amount'] = `총급여 ${man(RT.maxGross)} 초과라 월세 공제가 안 돼요.`;
+    const RT = R.rent, H = R.housing, hs = state.housing || {}, rent = state.rent || {};
+    const ra = num(rent.amount);
+    if (known && G > RT.maxGross) g['rent.amount'] = goalOf(`총급여 ${man(RT.maxGross)} 초과라 공제 안 돼요`);
     else {
       const rr = known ? (G <= RT.lowGross ? RT.rateLow : RT.rateHigh) : RT.rateLow;
-      const rrTxt = known ? pct(rr) : `${pct(RT.rateLow)}(총급여 ${man(RT.lowGross)} 초과면 ${pct(RT.rateHigh)})`;
-      g['rent.amount'] = `총급여 ${man(RT.maxGross)} 이하만. 연 ${man(RT.limit)}까지 반영, 세액공제 ${rrTxt}. ${cut(RT.limit * rr)} 아래 요건 체크가 있어야 공제돼요.`;
+      g['rent.amount'] = goalOf(`최대 ${man(RT.limit)}까지, 공제율 ${pct(rr)}`,
+        ra > 0 && !rent.eligible ? '아래 요건 체크를 해야 공제돼요.'
+        : ra > RT.limit ? `${man(ra - RT.limit)}은 공제 안 돼요.`
+        : ra > 0 ? `${man(RT.limit - ra)} 남았어요.${taxTxt(cutNow(s => { s.rent.amount = 0; }))}` : '무주택 세대, 기준시가 4억원 이하 또는 국민주택규모.');
     }
-    const approx = ded => known && me.marginal ? ` 지금 세율이면 세금 약 ${man(ded * me.marginal * L)} 감소.` : '';
-    const subMax = H.subscriptionLimit * H.rate;
-    g['housing.subscription'] = known && G > H.subscriptionMaxGross ? `총급여 ${man(H.subscriptionMaxGross)} 초과라 청약 공제가 안 돼요.`
-      : `무주택 세대주만. 연 ${man(H.subscriptionLimit)}까지 납입액의 ${pct(H.rate)} 소득공제(최대 ${man(subMax)}).${approx(subMax)}`;
-    g['housing.leaseRepay'] = `상환액의 ${pct(H.rate)} 소득공제. 청약 공제와 합쳐 ${man(H.leaseAndSubLimit)}까지라 상환액 ${man(H.leaseAndSubLimit / H.rate)}이면 꽉 차요.${approx(H.leaseAndSubLimit)}`;
-    const ml = num(state.housing && state.housing.mortgageLimit) || 6000000;
-    g['housing.mortgageInterest'] = `낸 이자 전액 소득공제. 아래에서 고른 한도(${man(ml)})까지이고, 전세대출·청약 공제와 합친 금액 기준이에요.${approx(ml)}`;
+    const sub = num(hs.subscription);
+    if (known && G > H.subscriptionMaxGross) g['housing.subscription'] = goalOf(`총급여 ${man(H.subscriptionMaxGross)} 초과라 공제 안 돼요`);
+    else {
+      let note;
+      if (!hs.homelessHead) note = '무주택 세대주만 돼요. 해당되면 아래 체크하세요.';
+      else if (sub >= H.subscriptionLimit) note = sub > H.subscriptionLimit ? `${man(sub - H.subscriptionLimit)}은 공제 안 돼요.` : '꽉 찼어요.';
+      else if (!known) note = `납입액의 ${pct(H.rate)} 소득공제.`;
+      else if (zero) note = zeroTxt;
+      else {
+        const gn = gainBy(s => { s.housing.subscription = H.subscriptionLimit; });
+        note = gn > 0 ? `12월 31일까지 ${man(H.subscriptionLimit - sub)} ${sub > 0 ? '더 ' : ''}넣으면 세금 ${man(gn)} 줄어요.`
+          : '전세대출 상환과 합친 한도가 차서 더 넣어도 공제 안 늘어요.';
+      }
+      g['housing.subscription'] = goalOf(`최대 ${man(H.subscriptionLimit)}까지`, note);
+    }
+    const subOk = !!hs.homelessHead && (!known || G <= H.subscriptionMaxGross);
+    const subDed = subOk ? floor(Math.min(sub, H.subscriptionLimit) * H.rate) : 0;
+    const leaseMax = ceilMan(pos(H.leaseAndSubLimit - subDed) / H.rate);
+    const lr = num(hs.leaseRepay);
+    g['housing.leaseRepay'] = goalOf(`최대 ${man(leaseMax)}까지`, `${lr > 0 ? left(lr, leaseMax) + ' ' : ''}상환액의 ${pct(H.rate)} 소득공제, 청약과 합쳐 ${man(H.leaseAndSubLimit)}까지.`);
+    const ml = num(hs.mortgageLimit) || 6000000;
+    const usedLease = Math.min(floor(lr * H.rate) + subDed, H.leaseAndSubLimit);
+    const mortMax = pos(ml - usedLease);
+    const mi = num(hs.mortgageInterest);
+    g['housing.mortgageInterest'] = goalOf(`최대 ${man(mortMax)}까지`, `${mi > 0 ? left(mi, mortMax) + ' ' : ''}낸 이자 전액 소득공제. 아래 한도 종류에 따라 달라요.`);
 
     // 기부금
-    const D = R.donation, P = D.political, HT = D.hometown, GN = D.general;
-    const eiTxt = known ? `(${man(EI)})` : '';
-    const ratePair = `${pct(GN.rate1)} (특례·일반 합쳐 ${man(GN.upTo)} 넘는 분은 ${pct(GN.rate2)})`;
-    g['donation.hometown'] = `${man(HT.full)}까지는 낸 만큼 돌려받고(지방소득세 포함), ${man(HT.full)}~${man(HT.midUpTo)} 구간은 ${pct(HT.midRate)}(지방소득세 포함 ${pct(HT.midRate * L)}), 넘는 분은 ${pct(HT.rate)}. 연 ${man(HT.max)}까지.`;
-    g['donation.political'] = `${man(P.full)}까지는 낸 만큼 돌려받고, 넘는 분은 ${pct(P.rate1)} (${man(P.upTo)} 넘는 분은 ${pct(P.rate2)}). 근로소득금액${eiTxt}까지.`;
-    g['donation.special'] = `근로소득금액${eiTxt}까지 반영, 세액공제 ${ratePair}.`;
-    g['donation.general'] = `근로소득금액의 ${pct(GN.nonReligiousRatio)}${known ? `(${man(EI * GN.nonReligiousRatio)})` : ''}까지 반영, 세액공제 ${ratePair}.`;
-    g['donation.religious'] = `근로소득금액의 ${pct(GN.religiousRatio)}${known ? `(${man(EI * GN.religiousRatio)})` : ''}까지 반영(일반기부금과 합쳐 ${pct(GN.nonReligiousRatio)} 안에서), 세액공제 ${ratePair}.`;
+    const D = R.donation, P = D.political, HT = D.hometown, GN = D.general, dn = state.donation || {};
+    const home = num(dn.hometown);
+    let homeNote = `${man(HT.midUpTo)}까지는 넘는 분의 ${pct(HT.midRate * L)}, 그 위는 ${pct(HT.rate * L)} (지방소득세 포함).`;
+    if (zero) homeNote = zeroTxt;
+    else if (known && home < HT.full) {
+      const gn = gainBy(s => { s.donation.hometown = HT.full; }), more = HT.full - home;
+      homeNote = `${man(more)} ${home > 0 ? '더 ' : ''}하면 ${gn >= more - 10 ? '그만큼' : man(gn)} 세금이 줄어요. 답례품(기부액 30% 이내)도 받아요.`;
+    }
+    else if (known && home < HT.midUpTo) homeNote = `${man(HT.midUpTo - home)} 더 하면 세금 ${man(gainBy(s => { s.donation.hometown = HT.midUpTo; }))} 더 줄어요 (${pct(HT.midRate * L)}).`;
+    else if (known && home > HT.midUpTo) homeNote = `${man(HT.midUpTo)} 넘는 분은 ${pct(HT.rate * L)}만 돌려받아요.`;
+    g['donation.hometown'] = goalOf(`${man(HT.full)}까지는 낸 만큼 돌려받아요`, homeNote);
+    g['donation.political'] = goalOf(`${man(P.full)}까지는 낸 만큼 돌려받아요`, `넘는 분은 ${pct(P.rate1)}.`);
+    const rate2 = `공제율 ${pct(GN.rate1)} (특례·일반 합쳐 ${man(GN.upTo)} 넘는 분 ${pct(GN.rate2)}).`;
+    const donGoal = (key, max, label) => goalOf(known ? `최대 ${man(max)}까지` : label,
+      known && num(dn[key]) > max ? `${man(num(dn[key]) - max)}은 공제 안 돼요.` : rate2);
+    g['donation.special'] = donGoal('special', EI, '근로소득금액까지');
+    g['donation.general'] = donGoal('general', floor(EI * GN.nonReligiousRatio), `근로소득금액의 ${pct(GN.nonReligiousRatio)}까지`);
+    g['donation.religious'] = donGoal('religious', floor(EI * GN.religiousRatio), `근로소득금액의 ${pct(GN.religiousRatio)}까지`);
 
     // 부양가족별 의료비·교육비
     (state.dependents || []).forEach((d, i) => {
       const c = classifyDependent(d, R);
-      g[`dep.${i}.medical`] = `${c.medicalSpecial ? '이 가족은 한도 없음' : `일반 가족 의료비는 합쳐서 ${man(M.generalLimit)}까지`}. 공제받는 사람 총급여 ${pct(M.thresholdRate)}를 넘는 분부터 ${pct(M.rate)} 세액공제.`;
-      const type = d.eduType || 'none', lim = ED.limits[type];
-      g[`dep.${i}.education`] = type === 'none' ? '교육비 종류를 고르면 한도를 보여줘요.'
-        : !c.eduAllowed ? '기본공제 대상이 아니라 교육비 공제가 안 돼요 (대학생 교육비는 소득과 관계없이 돼요).'
-        : lim === Infinity ? `한도 없음, 세액공제 ${pct(ED.rate)}.`
-        : `1명당 ${man(lim)}까지 반영, 세액공제 ${pct(ED.rate)}. ${cut(lim * ED.rate)}`;
+      g[`dep.${i}.medical`] = goalOf(c.medicalSpecial ? '한도 없음' : `가족 의료비 합쳐 최대 ${man(M.generalLimit)}`,
+        `의료비 합계가 공제받는 사람 총급여의 ${pct(M.thresholdRate)}를 넘는 분부터 공제돼요.`);
+      const type = d.eduType || 'none', lim = ED.limits[type], ed = num(d.education);
+      g[`dep.${i}.education`] = type === 'none' ? goalOf('교육비 종류를 고르면 한도가 나와요')
+        : !c.eduAllowed ? goalOf('기본공제 대상이 아니라 공제 안 돼요', '대학생 교육비는 소득과 관계없이 돼요.')
+        : lim === Infinity ? goalOf(`한도 없음, 공제율 ${pct(ED.rate)}`)
+        : goalOf(`최대 ${man(lim)}까지`, left(ed, lim, `공제율 ${pct(ED.rate)}.`));
     });
 
     // 맞벌이 배우자 칸
     if (couple.spouse) {
-      const sp = couple.spouse;
-      const sg = cardGuides(sp.gross, sp.childCardCount, R);
-      g['spouse.credit'] = `배우자 기준: ${sg.credit}`;
-      g['spouse.debit'] = `배우자 기준: ${sg.debit}`;
-      g['spouse.pension'] = `합쳐 ${man(PN.totalLimit)}까지(연금저축은 ${man(PN.savingLimit)}까지) 반영, 세액공제 ${pct(sp.pensionRate)}. 다 채우면 ${cut(PN.totalLimit * sp.pensionRate)}`;
+      const sp = couple.spouse, spc = state.spouse || {};
+      const sg = cardGoals(sp.gross, { credit: spc.credit, debit: spc.debit }, sp.childCardCount, R, null);
+      g['spouse.credit'] = sg.credit;
+      g['spouse.debit'] = sg.debit;
+      g['spouse.pension'] = goalOf(`최대 ${man(PN.totalLimit)}까지`, left(num(spc.pension), PN.totalLimit, `연금저축은 ${man(PN.savingLimit)}까지.`) + ` 공제율 ${pct(sp.pensionRate)}.`);
     }
     return g;
   }
@@ -917,7 +1038,7 @@
     TAX_RULES, earnedIncomeDeduction, progressiveTax, earnedIncomeCredit, estimateSocial,
     classifyDependent, cardDeduction, medicalCredit, donationCredits, housingDeduction,
     computePerson, computeCouple, buildPeople, bestAssignment, suggestions, won,
-    man, fieldGuides, cardGuides, cardAdvice, extraSpendUntil,
+    man, fieldGuides, cardGoals, cardAdvice, extraSpendUntil,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -1135,11 +1256,16 @@
       const label = el.closest('label.f');
       if (!label) return;
       let cap = label.querySelector(':scope > .cap');
-      if (!g[key]) { if (cap) cap.remove(); return; }
-      if (!cap) { cap = document.createElement('span'); cap.className = 'cap'; label.appendChild(cap); }
-      cap.textContent = g[key];
+      const info = g[key];
+      if (!info) { if (cap) cap.remove(); return; }
+      if (!cap) {
+        cap = document.createElement('span'); cap.className = 'cap';
+        cap.innerHTML = '<b class="goal"></b><span class="note"></span>';
+        (label.querySelector(':scope > .mw') || el).insertAdjacentElement('afterend', cap);
+      }
+      cap.querySelector('.goal').textContent = info.goal;
+      cap.querySelector('.note').textContent = info.note || '';
     });
-    document.querySelectorAll('#form [data-cap]').forEach(el => { el.textContent = g[el.dataset.cap] || ''; });
   }
 
   /* ---------- 결과 ---------- */
@@ -1150,6 +1276,8 @@
   function renderResult() {
     const R = E.TAX_RULES;
     const out = document.getElementById('result');
+    const bar = document.getElementById('mbar');
+    bar.classList.toggle('hidden', !(Number(state.gross) > 0));
     if (!(Number(state.gross) > 0)) {
       out.innerHTML = `<div class="card"><h2>예상 결과</h2><p class="muted">총급여를 넣으면 바로 계산합니다. ‘예시 값 넣어보기’로 먼저 둘러봐도 됩니다.</p></div>`;
       return;
@@ -1165,6 +1293,8 @@
     } else {
       head = `<div class="muted">예상 추가 납부액 (지방소득세 포함)</div><div class="big bad">${won(-me.refundTotal)}</div>`;
     }
+    document.getElementById('mbarText').innerHTML = me.refundTotal === null ? `결정세액 <b>${won(me.totalTax)}</b>`
+      : me.refundTotal >= 0 ? `예상 환급 <b style="color:var(--good)">${won(me.refundTotal)}</b>` : `추가 납부 <b style="color:var(--bad)">${won(-me.refundTotal)}</b>`;
     const cr = r.credits;
     const creditRows = [
       ['근로소득세액공제', cr.earned], ['자녀세액공제', cr.child], ['출산·입양', cr.newborn], ['연금계좌', cr.pension],
@@ -1239,6 +1369,7 @@
     out.innerHTML = html;
   }
 
+  document.getElementById('mbarGo').addEventListener('click', () => document.getElementById('result').scrollIntoView({ behavior: 'smooth' }));
   syncStaticInputs();
   renderDeps();
   renderGuides();

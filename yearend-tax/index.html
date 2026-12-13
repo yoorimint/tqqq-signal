@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>연말정산 환급 시뮬레이터 · 2026년 귀속</title>
 <style>
   :root {
@@ -64,7 +67,7 @@
   .who { display: flex; gap: 10px; font-size: 13px; }
   .hidden { display: none !important; }
   .cap { display: block; line-height: 1.45; color: var(--text); background: var(--chip); border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; padding: 6px 9px; }
-  .cap .goal { display: block; font-size: 15px; color: var(--accent); }
+  .cap .goal { display: block; font-size: 17px; line-height: 1.4; white-space: pre-line; color: var(--accent); }
   .cap .note { display: block; font-size: 12.5px; margin-top: 2px; }
   .cap .note:empty { display: none; }
   .hint.mw:empty { display: none; }
@@ -79,7 +82,7 @@
 </head>
 <body>
 <header>
-  <h1>연말정산 환급 시뮬레이터 <small class="muted">2026년 귀속 (2027년 1~2월 정산)</small></h1>
+  <h1>연말정산 환급 시뮬레이터 <small class="muted">2026년 귀속 (2027년 1~2월 정산) · v2026.12.13-3</small></h1>
   <p>입력한 값은 이 브라우저 안에서만 계산되고 어디로도 보내지 않습니다. 다음에 열 때를 위해 이 기기의 브라우저에만 저장됩니다.</p>
 </header>
 
@@ -822,9 +825,9 @@
 
     // 신용카드: 총급여 25%까지
     const cr = v('credit');
-    g.credit = goalOf(`신용카드는 최대 ${man(T)}까지`,
-      cr > T ? `${man(cr - T)} 넘게 썼어요. 넘는 돈은 체크카드·현금영수증이 공제 ${C.rates.debit / C.rates.credit}배예요.`
-      : `총급여 ${pct(C.thresholdRate)}까지는 공제가 없으니 혜택 좋은 신용카드로.${cr > 0 ? ` ${man(T - cr)} 남았어요.` : ''}`);
+    g.credit = goalOf(`신용카드 최대 ${man(T)}${cr > T ? `\n→ ${man(cr - T)} 넘게 씀` : cr > 0 ? `\n→ ${man(T - cr)} 더 써도 됨` : ''}`,
+      cr > T ? `넘는 돈은 체크카드·현금영수증이 공제 ${C.rates.debit / C.rates.credit}배예요.`
+      : `총급여 ${pct(C.thresholdRate)}까지는 공제가 없으니 혜택 좋은 신용카드로.`);
 
     // 체크카드·현금영수증: 기본한도가 꽉 차는 금액
     const full = now.baseDed >= now.baseLimit;
@@ -834,8 +837,8 @@
       const add = extraSpendUntil(G, card, kids, 'debit', r => r.baseDed >= r.baseLimit, R);
       const gap = pos(T - cr - v('debit') - (cultureOk ? v('culture') : 0) - v('market') - v('transit'));
       const share = cr < T && gap > 0 ? ` 이 중 ${man(Math.min(gap, add))}은 신용카드로 써도 같아요.` : '';
-      g.debit = goalOf(`체크카드·현금영수증은 최대 ${man(v('debit') + add)}까지`,
-        `${v('debit') > 0 ? `${man(add)} 더 쓰면` : '여기까지 쓰면'} 기본한도 ${man(now.baseLimit)} 꽉 차요.${taxTxt('debit', add)}${share}`);
+      g.debit = goalOf(`체크카드·현금영수증 최대 ${man(v('debit') + add)}${v('debit') > 0 ? `\n→ ${man(add)} 더 쓰면 꽉 참` : ''}`,
+        `기본한도 ${man(now.baseLimit)} 기준.${taxTxt('debit', add)}${share}`);
     }
 
     // 도서·공연 / 전통시장 / 대중교통: 기본+추가한도가 꽉 차는 금액
@@ -843,8 +846,8 @@
     const extraGoal = (key, label) => {
       if (allFull(now)) return goalOf('카드 공제 한도 꽉 참. 더 써도 공제 그대로', `기본 ${man(now.baseLimit)} + 추가 ${man(now.extraLimit)}이 다 찼어요.`);
       const add = extraSpendUntil(G, card, kids, key, allFull, R);
-      return goalOf(`${label}은 최대 ${man(v(key) + add)}까지`,
-        `${v(key) > 0 ? `${man(add)} 더 쓰면` : '여기까지 쓰면'} 카드 공제가 한도(기본 ${man(now.baseLimit)} + 추가 ${man(now.extraLimit)})까지 꽉 차요.${taxTxt(key, add)} 추가한도는 ${extraWith} 합쳐서예요.`);
+      return goalOf(`${label} 최대 ${man(v(key) + add)}${v(key) > 0 ? `\n→ ${man(add)} 더 쓰면 꽉 참` : ''}`,
+        `카드 공제 한도(기본 ${man(now.baseLimit)} + 추가 ${man(now.extraLimit)}) 기준.${taxTxt(key, add)} 추가한도는 ${extraWith} 합쳐서예요.`);
     };
     g.culture = cultureOk ? extraGoal('culture', '도서·공연 등')
       : goalOf('신용카드와 같이 계산돼요', `총급여 ${man(C.cultureMaxGross)} 초과라 공제율 ${pct(C.rates.credit)}.`);
@@ -934,8 +937,8 @@
       else if (cur === max && cur > 0) note = `꽉 찼어요. ${rateTxt}.`;
       else if (zero) note = zeroTxt;
       else if (!p) note = `${rateTxt}.`;
-      else note = `12월 31일까지 ${man(p.room)} ${cur > 0 ? '더 ' : ''}넣으면 세금 ${man(p.full)} 줄어요. ${rateTxt}.`;
-      return goalOf(`${label} 최대 ${man(max)}까지`, extra + note);
+      else note = `12월 31일까지 넣으면 세금 ${man(p.full)} 줄어요. ${rateTxt}.`;
+      return goalOf(`${label} 최대 ${man(max)}까지${p && cur > 0 ? `\n→ ${man(p.room)} 더 넣으면 꽉 참` : ''}`, extra + note);
     };
     g['pension.saving'] = penGoal(sv, svMax, 'saving', '연금저축은', '');
     g['pension.irp'] = penGoal(irp, irpMax, 'irp', 'IRP는', `연금저축과 합쳐 ${man(PN.totalLimit)}. `);

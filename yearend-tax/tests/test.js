@@ -131,20 +131,19 @@ eq('꽉 참 후 시장', A3[2].includes('750만원 더 쓰면 추가한도 300�
 eq('총급여 없음', E.cardAdvice(st(0, {}), R).length, 1);
 // 칸 바로 아래 목표 (fieldGuides)
 const F1 = E.fieldGuides(st(150e6, { credit: 20e6 }), R);
-eq('칸 신용 최대', F1['card.credit'].goal, '신용카드는 최대 3,750만원까지');
-eq('칸 신용 남음', F1['card.credit'].note.includes('1,750만원 남았어요'), true);
-eq('칸 체크 최대', F1['card.debit'].goal, '체크카드·현금영수증은 최대 2,750만원까지');
+eq('칸 신용 최대', F1['card.credit'].goal, '신용카드 최대 3,750만원\n→ 1,750만원 더 써도 됨');
+eq('칸 체크 최대', F1['card.debit'].goal, '체크카드·현금영수증 최대 2,750만원');
 eq('칸 체크 신용 몫', F1['card.debit'].note.includes('이 중 1,750만원은 신용카드로'), true);
 const F1b = E.fieldGuides(st(150e6, { credit: 20e6, debit: 10e6 }), R);
-eq('칸 체크 입력 후', F1b['card.debit'].goal, '체크카드·현금영수증은 최대 2,750만원까지');
-eq('칸 체크 더', F1b['card.debit'].note.startsWith('1,750만원 더 쓰면 기본한도 300만원 꽉 차요'), true);
+eq('칸 체크 입력 후', F1b['card.debit'].goal, '체크카드·현금영수증 최대 2,750만원\n→ 1,750만원 더 쓰면 꽉 참');
+eq('칸 체크 더', F1b['card.debit'].note.startsWith('기본한도 300만원 기준. 세금 115.5만원 줄어요'), true);
 const F1c = E.fieldGuides(st(150e6, { credit: 40e6 }), R);
-eq('칸 신용 초과', F1c['card.credit'].note.startsWith('250만원 넘게 썼어요'), true);
+eq('칸 신용 초과', F1c['card.credit'].goal, '신용카드 최대 3,750만원\n→ 250만원 넘게 씀');
 const F3 = E.fieldGuides(st(50e6, { credit: 12.5e6, debit: 20e6 }), R);
 eq('칸 체크 꽉 참', F3['card.debit'].goal.startsWith('기본한도 꽉 참'), true);
-eq('칸 시장 최대', F3['card.market'].goal, '전통시장은 최대 750만원까지');
+eq('칸 시장 최대', F3['card.market'].goal, '전통시장 최대 750만원');
 const P1 = E.fieldGuides(Object.assign(st(50e6, {}), { pension: { saving: 3e6 } }), R);
-eq('칸 연금저축 최대', P1['pension.saving'].goal, '연금저축은 최대 600만원까지');
+eq('칸 연금저축 최대', P1['pension.saving'].goal, '연금저축은 최대 600만원까지\n→ 300만원 더 넣으면 꽉 참');
 eq('칸 IRP 최대', P1['pension.irp'].goal, 'IRP는 최대 600만원까지');
 eq('칸 9천 월세', E.fieldGuides(st(90e6, {}), R)['rent.amount'].goal.includes('초과라'), true);
 // 각 칸의 '세금 X 줄어요'는 실제로 그만큼 넣고 다시 계산한 차이와 같아야 한다

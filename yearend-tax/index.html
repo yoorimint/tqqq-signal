@@ -900,7 +900,7 @@
     const taxTxt = n => (n > 0 ? ` 세금 ${man(n)} 줄어요.` : '');
     const zeroTxt = '결정세액이 이미 0원이라 더 넣어도 환급은 안 늘어요.';
     const add = (path, x) => s => { const ks = path.split('.'), last = ks.pop(); const o = ks.reduce((a, k) => a[k], s); o[last] = num(o[last]) + x; };
-    const left = (cur, max, unit) => cur > max ? `${man(cur - max)}은 공제 안 돼요.` : cur > 0 ? `${man(max - cur)} 남았어요.` : (unit || '');
+    const left = (cur, max, unit) => cur > max ? `${man(cur - max)}은 공제 안 돼요.` : cur > 0 && cur === max ? '꽉 찼어요.' : cur > 0 ? `${man(max - cur)} 남았어요.` : (unit || '');
     const g = {};
 
     // 카드

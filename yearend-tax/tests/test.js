@@ -1,0 +1,99 @@
+const E = require('./load.js'); const R = E.TAX_RULES;
+let fail = 0;
+const eq = (name, got, want) => { const ok = got === want; if (!ok) fail++; console.log((ok ? 'PASS ' : 'FAIL ') + name + ' got=' + got + ' want=' + want); };
+// 근로소득공제
+eq('EID 5000만', E.earnedIncomeDeduction(50e6, R), 12250000);
+eq('EID 6000만', E.earnedIncomeDeduction(60e6, R), 12750000);
+eq('EID 1억', E.earnedIncomeDeduction(100e6, R), 14750000);
+eq('EID 3억 한도', E.earnedIncomeDeduction(300e6, R), 18750000);
+eq('EID 1000만', E.earnedIncomeDeduction(10e6, R), 5500000);
+// 세율 경계 연속성
+for (const b of [14e6, 50e6, 88e6, 150e6, 300e6, 500e6, 1e9]) {
+  const lo = E.progressiveTax(b, R), hi = E.progressiveTax(b + 1000, R);
+  console.log('bracket', b, lo, hi - lo);
+}
+eq('tax 3139만', E.progressiveTax(31391332, R), 3448699);
+// 근로소득세액공제 한도
+eq('EIC limit 5000만', E.earnedIncomeCredit(3448699, 50e6, R), 660000);
+eq('EIC limit 3000만', E.earnedIncomeCredit(3e6, 30e6, R), 740000);
+eq('EIC low', E.earnedIncomeCredit(1e6, 30e6, R), 550000);
+eq('EIC limit 8000만', E.earnedIncomeCredit(9e6, 80e6, R), 500000);
+eq('EIC limit 1.3억', E.earnedIncomeCredit(20e6, 130e6, R), 200000);
+eq('EIC limit 1.25억', E.earnedIncomeCredit(20e6, 125e6, R), 200000);
+eq('EIC limit 1.21억', E.earnedIncomeCredit(20e6, 121e6, R), 200000);
+eq('EIC limit 4000만', E.earnedIncomeCredit(9e6, 40e6, R), 684000);
+// 사례 A: 5000만 단독
+const A = E.computePerson({ gross: 50e6, prepaid: 3000000, self: {} }, R);
+eq('A social pension', A.social.pension, 2374992);
+eq('A social health', A.social.health, 2033676);
+eq('A taxBase', A.result.taxBase, 31391332);
+eq('A decided', A.result.decided, 2788699);
+eq('A method', A.result.method, 'special');
+eq('A alt(standard)', A.alt.decided, 3031251);
+eq('A local', A.local, 278869);
+eq('A refund total', A.refundTotal, (3000000 - 2788699) + (300000 - 278869));
+// 카드: 총급여 5000만, 신용 2000만, 체크 500만
+const c1 = E.cardDeduction(50e6, { credit: 20e6, debit: 5e6 }, 0, R);
+// 문턱 1250만 → 신용 750만×15%=112.5만 + 체크 500만×30%=150만 = 262.5만 (한도 300 이내)
+eq('card c1', c1.deduction, 2625000);
+const c2 = E.cardDeduction(50e6, { credit: 30e6, debit: 10e6, market: 2e6, transit: 1e6 }, 2, R);
+// 신용 1750만×15=262.5 + 체크300 + 시장80 + 교통40 = 682.5 → 기본 400(자녀2) + 추가 min(282.5,300,120)=120 → 520
+eq('card c2', c2.deduction, 5200000);
+const c3 = E.cardDeduction(80e6, { credit: 40e6, culture: 1e6, transit: 2e6 }, 3, R);
+// 7천 초과: 문화→신용. 문턱 2000만: 신용 4100-2000=2100×15=315, 교통 80 → 395; 기본 250+50=300; 추가 min(95,200,80)=80 → 380
+eq('card c3', c3.deduction, 3800000);
+eq('card c3 base limit', c3.baseLimit, 3000000);
+// 자녀 판정
+const ch = by => E.classifyDependent({ relation: 'child', birthYear: by, incomeOk: true }, R);
+eq('2016생 자녀세액', ch(2016).childCredit, true);
+eq('2017생 자녀세액 제외', ch(2017).childCredit, false);
+eq('2018생 자녀세액', ch(2018).childCredit, false);
+eq('2006생 기본공제(20세)', ch(2006).basic, true);
+eq('2005생 기본공제(21세)', ch(2005).basic, false);
+eq('2020생 카드자녀', ch(2020).cardChild, true);
+eq('2020생 의료특례(6세)', ch(2020).medicalSpecial, true);
+eq('2019생 의료특례(7세)', ch(2019).medicalSpecial, false);
+eq('부모 1966생', E.classifyDependent({ relation: 'parent', birthYear: 1966 }, R).basic, true);
+eq('부모 1967생', E.classifyDependent({ relation: 'parent', birthYear: 1967 }, R).basic, false);
+eq('부모 1956생 경로', E.classifyDependent({ relation: 'parent', birthYear: 1956 }, R).elderly, true);
+eq('대학생 소득초과 교육비', E.classifyDependent({ relation: 'child', birthYear: 2004, incomeOk: false, eduType: 'univ' }, R).eduAllowed, true);
+// 의료비: 총급여 5000만 문턱 150만
+eq('med general only', E.medicalCredit(50e6, { general: 3e6, special: 0, premature: 0, infertility: 0 }, R).credit, 225000);
+eq('med shortfall into special', E.medicalCredit(50e6, { general: 1e6, special: 2e6, premature: 0, infertility: 0 }, R).credit, 225000);
+eq('med general cap', E.medicalCredit(50e6, { general: 10e6, special: 0, premature: 0, infertility: 1e6 }, R).credit, 1050000 + 300000);
+// 기부금
+const dn = E.donationCredits(37.75e6, { hometown: 200000, political: 100000 }, R);
+eq('hometown 20만', dn.hometown, Math.floor(100000 * 100 / 110 + 100000 * 0.4));
+eq('political 10만', dn.political, 90909);
+eq('hometown 30만', E.donationCredits(37.75e6, { hometown: 300000 }, R).hometown, Math.floor(90909.0909 + 40000 + 15000));
+const dg = E.donationCredits(30e6, { general: 5e6, religious: 5e6 }, R);
+// 한도: 300만(10%) + min(600만(20%), 500만) = 800만 → 15%
+eq('general religious limit', dg.generalSpecial, 1200000);
+eq('general >1천', E.donationCredits(100e6, { general: 12e6 }, R).generalSpecial, 1500000 + 600000);
+// 자녀세액공제 금액
+const kids = n => Array.from({ length: n }, () => ({ relation: 'child', birthYear: 2012, incomeOk: true }));
+for (const [n, w] of [[1, 250000], [2, 550000], [3, 950000], [4, 1350000]]) {
+  eq('child credit ' + n, E.computePerson({ gross: 60e6, self: {}, dependents: kids(n) }, R).result.credits.child, w);
+}
+eq('newborn 2nd', E.computePerson({ gross: 60e6, self: {}, dependents: [{ relation: 'child', birthYear: 2026, newborn: 2 }] }, R).result.credits.newborn, 500000);
+// 연금: 5000만 15%, 600 연금저축 + 400 IRP → 900만 × 15%
+eq('pension 5000만', E.computePerson({ gross: 50e6, self: {}, pension: { saving: 7e6, irp: 4e6 } }, R).result.credits.pension, 1350000);
+eq('pension 8000만', E.computePerson({ gross: 80e6, self: {}, pension: { saving: 3e6, irp: 3e6 } }, R).result.credits.pension, 720000);
+// 월세
+eq('rent 17%', E.computePerson({ gross: 40e6, self: {}, rent: { amount: 12e6, eligible: true } }, R).result.credits.rent, 1700000);
+eq('rent 8100만 불가', E.computePerson({ gross: 81e6, self: {}, rent: { amount: 12e6, eligible: true } }, R).result.credits.rent, 0);
+// 청약
+const hs = E.housingDeduction(50e6, { homelessHead: true, subscription: 3e6, leaseRepay: 3e6 }, R);
+eq('housing sub', hs.subscription, 1200000); eq('housing lease', hs.lease, 1200000);
+const hm = E.housingDeduction(50e6, { homelessHead: true, subscription: 3e6, leaseRepay: 3e6, mortgageInterest: 5e6, mortgageLimit: 6e6 }, R);
+eq('housing mortgage part', hm.mortgage, 3600000);
+// 정책브리핑 사례 재현: 한도 100만 확대 시 과세표준 100만 감소 → 15% 구간 15만원
+const noKidLimit = E.cardDeduction(60e6, { debit: 40e6 }, 0, R), twoKid = E.cardDeduction(60e6, { debit: 40e6 }, 2, R);
+eq('briefing Δ 6천', twoKid.deduction - noKidLimit.deduction, 1000000);
+const hi0 = E.cardDeduction(100e6, { debit: 60e6 }, 0, R), hi2 = E.cardDeduction(100e6, { debit: 60e6 }, 2, R);
+eq('briefing Δ 1억', hi2.deduction - hi0.deduction, 500000);
+eq('한부모 미체크면 없음', E.computePerson({ gross: 40e6, self: {}, dependents: [{ relation: 'child', birthYear: 2012 }] }, R).personal.total, 3000000);
+eq('한부모 체크', E.computePerson({ gross: 40e6, self: { singleParent: true }, dependents: [{ relation: 'child', birthYear: 2012 }] }, R).personal.total, 4000000);
+eq('부녀자', E.computePerson({ gross: 40e6, self: { female: true, hasSpouse: true } }, R).personal.total, 2000000);
+eq('부녀자 소득초과', E.computePerson({ gross: 50e6, self: { female: true, hasSpouse: true } }, R).personal.total, 1500000);
+console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');

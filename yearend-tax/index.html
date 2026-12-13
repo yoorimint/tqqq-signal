@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>연말정산 환급 시뮬레이터 · 2026년 귀속</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #677085; --line: #e3e6ec;
+    --accent: #2f6fde; --good: #138a52; --bad: #c2412d; --chip: #eef3fd; --warn: #9a6400;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14171c; --card: #1d2128; --text: #e7eaf0; --muted: #9aa3b5; --line: #2d333d;
+            --accent: #6d9cf0; --good: #3fc285; --bad: #f07a65; --chip: #233049; --warn: #e3b04b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+         background: var(--bg); color: var(--text); line-height: 1.5; font-size: 15px; }
+  header { padding: 24px 20px 8px; max-width: 1200px; margin: 0 auto; }
+  header h1 { margin: 0 0 4px; font-size: 22px; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; max-width: 1200px; margin: 0 auto; padding: 16px 20px 40px; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; }
+  .card h2 { font-size: 16px; margin: 0 0 12px; }
+  .card h2 small { font-weight: normal; color: var(--muted); font-size: 13px; margin-left: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 16px; }
+  label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  label.f > span.t { color: var(--text); font-size: 14px; }
+  input[type=text], input[type=number], select {
+    font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); width: 100%;
+  }
+  input.money { text-align: right; }
+  .hint { font-size: 12px; color: var(--muted); min-height: 16px; }
+  .check { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; }
+  .check input { margin-top: 4px; }
+  .btn { font: inherit; border: 1px solid var(--accent); color: var(--accent); background: transparent; padding: 7px 12px; border-radius: 8px; cursor: pointer; }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .btn.small { padding: 4px 8px; font-size: 13px; }
+  .btn.ghost { border-color: var(--line); color: var(--muted); }
+  .deps { display: flex; flex-direction: column; gap: 10px; }
+  .dep { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .dep .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-items: end; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--chip); color: var(--accent); }
+  .badge.off { background: transparent; border: 1px dashed var(--line); color: var(--muted); }
+  aside .sticky { position: sticky; top: 12px; }
+  .big { font-size: 28px; font-weight: 700; margin: 4px 0; }
+  .big.good { color: var(--good); } .big.bad { color: var(--bad); }
+  table.bd { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.bd td { padding: 5px 0; border-bottom: 1px solid var(--line); }
+  table.bd td.v { text-align: right; white-space: nowrap; }
+  table.bd tr.sum td { font-weight: 700; }
+  table.bd tr.sub td:first-child { padding-left: 12px; color: var(--muted); }
+  .tips { display: flex; flex-direction: column; gap: 10px; }
+  .tip { border-left: 3px solid var(--accent); padding: 6px 10px; background: var(--chip); border-radius: 0 8px 8px 0; font-size: 14px; }
+  .tip b.gain { color: var(--good); }
+  .tip.info { border-left-color: var(--muted); background: transparent; border: 1px solid var(--line); border-left: 3px solid var(--muted); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .warn { color: var(--warn); font-size: 13px; }
+  details summary { cursor: pointer; color: var(--accent); font-size: 14px; }
+  footer { max-width: 1200px; margin: 0 auto; padding: 0 20px 40px; color: var(--muted); font-size: 13px; }
+  footer a { color: var(--accent); }
+  .who { display: flex; gap: 10px; font-size: 13px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>연말정산 환급 시뮬레이터 <small class="muted">2026년 귀속 (2027년 1~2월 정산)</small></h1>
+  <p>입력한 값은 이 브라우저 안에서만 계산되고 어디로도 보내지 않습니다. 다음에 열 때를 위해 이 기기의 브라우저에만 저장됩니다.</p>
+</header>
+
+<main class="layout">
+<section id="form">
+
+  <div class="card">
+    <h2>기본 정보</h2>
+    <div class="grid">
+      <label class="f"><span class="t">2026년 총급여</span>
+        <input type="text" class="money" data-path="gross" inputmode="numeric" placeholder="예: 50,000,000">
+        <span class="hint">연봉에서 비과세(식대 월 20만원, 6세 이하 자녀 보육수당 자녀당 월 20만원 등)를 뺀 금액. 원천징수영수증 ‘총급여’ 칸.</span></label>
+      <label class="f"><span class="t">기납부 소득세 (1년치)</span>
+        <input type="text" class="money" data-path="prepaid" inputmode="numeric" placeholder="모르면 비워두기">
+        <span class="hint">급여명세서의 ‘소득세’ × 12 (지방소득세 제외). 비우면 결정세액만 보여줍니다.</span></label>
+      <label class="f"><span class="t">본인 출생연도</span>
+        <input type="number" data-path="self.birthYear" placeholder="예: 1988" min="1900" max="2026"></label>
+    </div>
+    <div class="grid" style="margin-top:10px">
+      <label class="check"><input type="checkbox" data-path="self.hasSpouse"> 배우자가 있어요 <span class="muted">(소득이 있어 공제대상이 아니어도 체크)</span></label>
+      <label class="check"><input type="checkbox" data-path="self.female"> 본인이 여성</label>
+      <label class="check"><input type="checkbox" data-path="self.householdHead"> 본인이 세대주</label>
+      <label class="check"><input type="checkbox" data-path="self.disabled"> 본인 장애인</label>
+      <label class="check"><input type="checkbox" data-path="self.singleParent"> 한부모 <span class="muted">(배우자 없이 기본공제 자녀를 부양)</span></label>
+      <label class="check"><input type="checkbox" data-path="married2026"> 2026년에 혼인신고 (생애 1회)</label>
+    </div>
+    <details style="margin-top:12px">
+      <summary>국민연금·건강보험·고용보험 (기본: 총급여로 자동 추정)</summary>
+      <div style="margin-top:8px">
+        <label class="check"><input type="checkbox" data-path="socialAuto"> 총급여로 자동 추정 <span class="muted">(2026년 요율: 국민연금 4.75%, 건강 3.595% + 장기요양, 고용 0.9%)</span></label>
+        <div class="grid" style="margin-top:8px">
+          <label class="f"><span class="t">국민연금 (1년치)</span><input type="text" class="money" data-path="social.pension" inputmode="numeric"></label>
+          <label class="f"><span class="t">건강+장기요양보험 (1년치)</span><input type="text" class="money" data-path="social.health" inputmode="numeric"></label>
+          <label class="f"><span class="t">고용보험 (1년치)</span><input type="text" class="money" data-path="social.employment" inputmode="numeric"></label>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <div class="card">
+    <h2>부양가족 <small>본인 제외. 나이는 2026년 − 출생연도</small></h2>
+    <div class="deps" id="deps"></div>
+    <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap">
+      <button class="btn small" data-add="spouse">+ 배우자</button>
+      <button class="btn small" data-add="child">+ 자녀·손자녀</button>
+      <button class="btn small" data-add="parent">+ 부모·조부모(배우자 쪽 포함)</button>
+      <button class="btn small" data-add="sibling">+ 형제자매</button>
+    </div>
+    <p class="muted" style="margin:10px 0 0">기본공제(1명당 150만원)는 연 소득금액 100만원 이하(근로소득만 있으면 총급여 500만원 이하)일 때만 됩니다. 의료비는 나이·소득과 관계없이, 대학생 교육비는 2026년부터 소득과 관계없이 공제됩니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>카드·현금영수증 사용액 <small>본인 + 소득요건 충족 가족(형제자매 제외)</small></h2>
+    <div class="grid">
+      <label class="f"><span class="t">신용카드</span><input type="text" class="money" data-path="card.credit" inputmode="numeric"><span class="hint">아래 칸에 넣은 금액은 빼고</span></label>
+      <label class="f"><span class="t">체크카드·현금영수증</span><input type="text" class="money" data-path="card.debit" inputmode="numeric"></label>
+      <label class="f"><span class="t">도서·공연·박물관·영화·신문·체육시설</span><input type="text" class="money" data-path="card.culture" inputmode="numeric"><span class="hint">총급여 7천만원 이하만 30%. 초과면 신용카드로 계산</span></label>
+      <label class="f"><span class="t">전통시장</span><input type="text" class="money" data-path="card.market" inputmode="numeric"></label>
+      <label class="f"><span class="t">대중교통</span><input type="text" class="money" data-path="card.transit" inputmode="numeric"></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>연금저축·IRP</h2>
+    <div class="grid">
+      <label class="f"><span class="t">연금저축 납입액</span><input type="text" class="money" data-path="pension.saving" inputmode="numeric"><span class="hint">공제 한도 600만원</span></label>
+      <label class="f"><span class="t">IRP(퇴직연금) 본인 납입액</span><input type="text" class="money" data-path="pension.irp" inputmode="numeric"><span class="hint">연금저축과 합쳐 900만원</span></label>
+      <label class="f"><span class="t">ISA 만기 연금계좌 전환액</span><input type="text" class="money" data-path="pension.isa" inputmode="numeric"><span class="hint">전환액의 10%(최대 300만원) 추가 공제</span></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>보험료·의료비·교육비 <small>가족 몫은 부양가족 칸에</small></h2>
+    <div class="grid">
+      <label class="f"><span class="t">보장성 보험료</span><input type="text" class="money" data-path="insuranceGeneral" inputmode="numeric"><span class="hint">본인·기본공제 가족이 피보험자. 100만원 한도 12%</span></label>
+      <label class="f"><span class="t">장애인전용 보장성 보험료</span><input type="text" class="money" data-path="insuranceDisabled" inputmode="numeric"></label>
+      <label class="f"><span class="t">본인 의료비</span><input type="text" class="money" data-path="selfMedical" inputmode="numeric"><span class="hint">실손보험금 받은 금액은 빼고. 산후조리원(출산 1회 200만원 한도), 안경(1인 50만원) 포함</span></label>
+      <label class="f"><span class="t">난임시술비</span><input type="text" class="money" data-path="infertility" inputmode="numeric"><span class="hint">30%</span></label>
+      <label class="f"><span class="t">미숙아·선천성이상아 의료비</span><input type="text" class="money" data-path="premature" inputmode="numeric"><span class="hint">20%</span></label>
+      <label class="f"><span class="t">본인 교육비</span><input type="text" class="money" data-path="selfEducation" inputmode="numeric"><span class="hint">대학원 포함, 한도 없음</span></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>주거</h2>
+    <div class="grid">
+      <label class="f"><span class="t">2026년 낸 월세 합계</span><input type="text" class="money" data-path="rent.amount" inputmode="numeric"><span class="hint">총급여 8천만원 이하, 1,000만원 한도</span></label>
+      <label class="check" style="align-self:center"><input type="checkbox" data-path="rent.eligible"> 월세 공제 요건 충족 <span class="muted">(무주택 세대, 국민주택규모 또는 기준시가 4억원 이하, 계약서 주소로 전입)</span></label>
+      <label class="f"><span class="t">주택청약종합저축 납입액</span><input type="text" class="money" data-path="housing.subscription" inputmode="numeric"><span class="hint">총급여 7천만원 이하, 300만원 한도 40%</span></label>
+      <label class="check" style="align-self:center"><input type="checkbox" data-path="housing.homelessHead"> 무주택 세대주(또는 그 배우자)</label>
+      <label class="f"><span class="t">전세자금대출 원리금 상환액</span><input type="text" class="money" data-path="housing.leaseRepay" inputmode="numeric"><span class="hint">주택임차차입금. 40%, 청약과 합쳐 400만원</span></label>
+      <label class="f"><span class="t">주택담보대출 이자 상환액</span><input type="text" class="money" data-path="housing.mortgageInterest" inputmode="numeric"><span class="hint">장기주택저당차입금</span></label>
+      <label class="f"><span class="t">주택담보대출 이자 공제한도</span>
+        <select data-path="housing.mortgageLimit">
+          <option value="20000000">2,000만원 (15년↑ 고정금리+비거치)</option>
+          <option value="18000000">1,800만원 (15년↑ 고정금리 또는 비거치)</option>
+          <option value="8000000">800만원 (15년↑ 기타)</option>
+          <option value="6000000">600만원 (10~15년, 고정 또는 비거치)</option>
+        </select></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>기부금</h2>
+    <div class="grid">
+      <label class="f"><span class="t">고향사랑기부금</span><input type="text" class="money" data-path="donation.hometown" inputmode="numeric"><span class="hint">10만원까지 전액, 10만~20만원 40%</span></label>
+      <label class="f"><span class="t">정치자금기부금</span><input type="text" class="money" data-path="donation.political" inputmode="numeric"></label>
+      <label class="f"><span class="t">특례기부금</span><input type="text" class="money" data-path="donation.special" inputmode="numeric"><span class="hint">국가·지자체, 재난구호, 사회복지공동모금회 등</span></label>
+      <label class="f"><span class="t">일반기부금 (종교단체 외)</span><input type="text" class="money" data-path="donation.general" inputmode="numeric"></label>
+      <label class="f"><span class="t">종교단체 기부금</span><input type="text" class="money" data-path="donation.religious" inputmode="numeric"></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>맞벌이 비교 <small>선택. 부양가족을 누구 쪽에 넣는 게 나은지 계산</small></h2>
+    <label class="check"><input type="checkbox" data-path="spouse.enabled"> 배우자도 근로소득이 있어요</label>
+    <div id="spouseBox" class="grid hidden" style="margin-top:10px">
+      <label class="f"><span class="t">배우자 총급여</span><input type="text" class="money" data-path="spouse.gross" inputmode="numeric"></label>
+      <label class="f"><span class="t">배우자 기납부 소득세</span><input type="text" class="money" data-path="spouse.prepaid" inputmode="numeric" placeholder="모르면 비워두기"></label>
+      <label class="f"><span class="t">배우자 신용카드</span><input type="text" class="money" data-path="spouse.credit" inputmode="numeric"></label>
+      <label class="f"><span class="t">배우자 체크카드·현금영수증</span><input type="text" class="money" data-path="spouse.debit" inputmode="numeric"></label>
+      <label class="f"><span class="t">배우자 연금저축+IRP</span><input type="text" class="money" data-path="spouse.pension" inputmode="numeric"></label>
+      <p class="muted" style="grid-column:1/-1;margin:0">배우자 칸에 있는 ‘배우자’ 부양가족 행은 맞벌이일 때 계산에서 빠집니다. 각 부양가족 행에서 누가 공제받을지 고르거나, 결과 칸의 ‘가장 유리하게 배치’ 버튼을 누르세요. 가족의 의료비·교육비는 그 가족을 공제받는 사람 쪽으로 같이 옮겨 계산합니다.</p>
+    </div>
+  </div>
+
+  <div style="display:flex; gap:8px; flex-wrap:wrap">
+    <button class="btn ghost" id="loadSample">예시 값 넣어보기</button>
+    <button class="btn ghost" id="resetAll">모두 지우기</button>
+  </div>
+</section>
+
+<aside><div class="sticky" id="result"></div></aside>
+</main>
+
+<footer>
+  <div class="card">
+    <h2>계산 기준과 출처</h2>
+    <p>2026년 1월 1일 ~ 12월 31일 지출분, 근로소득만 있는 거주자 기준입니다. 세법 수치는 페이지 소스의 <code>TAX_RULES</code> 한 곳에 모여 있어 내년에는 그 숫자만 바꾸면 됩니다. 실제 정산 결과는 회사 급여 처리, 간소화 자료, 개별 요건에 따라 달라질 수 있으니 참고용으로 쓰세요.</p>
+    <p><b>2026년 귀속에서 반영한 변경</b>: 자녀세액공제 대상 9세 이상(2017년생은 제외, 법률 제21548호 부칙), 카드 공제 기본한도 자녀 1명당 +50만원(총급여 7천만원 초과 +25만원, 최대 2명), 초등 2학년 이하·9세 미만 예체능 학원비 교육비 공제, 대학생 자녀 교육비 소득요건 폐지, 고향사랑기부금 10만~20만원 구간 40%, 주말부부 각자 월세 공제(부부 합산 1,000만원). 변경 없음: 세율, 근로소득공제, 근로소득세액공제, 연금계좌, 월세 공제율.</p>
+    <p><b>반영하지 않은 것</b>: 중소기업 취업자 소득세 감면, 외국인·일용근로, 근로 외 소득, 노란우산·벤처투자·우리사주, 건강보험 산정특례자 의료비, 기부금 이월, 국회 심사 중인 2027년 이후 개정안.</p>
+    <ul>
+      <li><a href="https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7875" target="_blank" rel="noopener">국세청 · 세액공제(근로소득세액공제·자녀·연금계좌·혼인)</a></li>
+      <li><a href="https://m.easylaw.go.kr/MOB/CsmInfoRetrieve.laf?ccfNo=6&amp;cciNo=2&amp;cnpClsNo=1&amp;csmSeq=1126" target="_blank" rel="noopener">법제처 생활법령 · 자녀세액공제와 2026년 연령기준 부칙</a></li>
+      <li><a href="https://www.korea.kr/news/policyNewsView.do?newsId=148957544" target="_blank" rel="noopener">정책브리핑 · 예체능 학원비, 카드 자녀 한도, 고향사랑 40%, 대학생 교육비 (2026.1.6)</a></li>
+      <li><a href="https://www.korea.kr/news/policyNewsView.do?newsId=148953499" target="_blank" rel="noopener">기획재정부 · 자녀 수에 따른 신용카드 소득공제 한도 확대 (2025.10.30)</a></li>
+      <li><a href="https://www.korea.kr/news/policyNewsView.do?newsId=148957378" target="_blank" rel="noopener">기획재정부 · 2026년부터 이렇게 달라집니다 (2025.12.31)</a></li>
+      <li><a href="https://www.law.go.kr/%EB%B2%95%EB%A0%B9/%EC%86%8C%EB%93%9D%EC%84%B8%EB%B2%95" target="_blank" rel="noopener">국가법령정보센터 · 소득세법</a> / 조세특례제한법 제126조의2, 제95조의2, 제58조</li>
+    </ul>
+  </div>
+</footer>
+
+<!-- ============================================================
+     계산 엔진 (화면과 분리된 순수 함수). 세법 수치는 TAX_RULES 한 곳에만.
+     ============================================================ -->
+<script id="tax-engine">
+(function (root) {
+  'use strict';
+
+  /* ---------- 2026년 귀속 세법 수치 (내년엔 여기만 수정) ---------- */
+  const TAX_RULES = {
+    year: 2026,
+
+    // 근로소득공제 (소득세법 제47조): base + (총급여 − from) × rate, 한도 2천만원
+    earnedIncomeDeduction: {
+      max: 20000000,
+      brackets: [
+        { upTo: 5000000,   from: 0,         base: 0,        rate: 0.70 },
+        { upTo: 15000000,  from: 5000000,   base: 3500000,  rate: 0.40 },
+        { upTo: 45000000,  from: 15000000,  base: 7500000,  rate: 0.15 },
+        { upTo: 100000000, from: 45000000,  base: 12000000, rate: 0.05 },
+        { upTo: Infinity,  from: 100000000, base: 14750000, rate: 0.02 },
+      ],
+    },
+
+    // 기본세율 (소득세법 제55조): 과세표준 × rate − quick
+    taxBrackets: [
+      { upTo: 14000000,   rate: 0.06, quick: 0 },
+      { upTo: 50000000,   rate: 0.15, quick: 1260000 },
+      { upTo: 88000000,   rate: 0.24, quick: 5760000 },
+      { upTo: 150000000,  rate: 0.35, quick: 15440000 },
+      { upTo: 300000000,  rate: 0.38, quick: 19940000 },
+      { upTo: 500000000,  rate: 0.40, quick: 25940000 },
+      { upTo: 1000000000, rate: 0.42, quick: 35940000 },
+      { upTo: Infinity,   rate: 0.45, quick: 65940000 },
+    ],
+
+    // 근로소득세액공제 (소득세법 제59조): 한도 = max(floor, start − (총급여 − from) × slope)
+    earnedIncomeCredit: {
+      threshold: 1300000, rateLow: 0.55, baseHigh: 715000, rateHigh: 0.30,
+      limits: [
+        { upTo: 33000000,  from: 0,         start: 740000, slope: 0,     floor: 740000 },
+        { upTo: 70000000,  from: 33000000,  start: 740000, slope: 0.008, floor: 660000 },
+        { upTo: 120000000, from: 70000000,  start: 660000, slope: 0.5,   floor: 500000 },
+        { upTo: Infinity,  from: 120000000, start: 500000, slope: 0.5,   floor: 200000 },
+      ],
+    },
+
+    // 인적공제 (소득세법 제50조, 제51조)
+    personal: {
+      basic: 1500000, elderly: 1000000, elderlyAge: 70, disabled: 2000000,
+      woman: 500000, womanIncomeLimit: 30000000, singleParent: 1000000,
+      childMaxAge: 20, parentMinAge: 60, siblingMaxAge: 20, siblingMinAge: 60,
+    },
+
+    // 2026년 4대보험 근로자 부담분 (자동 추정용)
+    socialInsurance: {
+      pensionRate: 0.0475,
+      pensionMonthlyBase: [ // 기준소득월액 상·하한 (매년 7월 변경)
+        { months: 6, lower: 400000, upper: 6370000 },  // 2026.1~6
+        { months: 6, lower: 410000, upper: 6590000 },  // 2026.7~12
+      ],
+      healthRate: 0.03595, longTermCareRatio: 0.1314, employmentRate: 0.009,
+    },
+
+    // 자녀세액공제 (소득세법 제59조의2 + 법률 제21548호 부칙 제2조)
+    childCredit: {
+      minAge: 9, excludedBirthYears: [2017],
+      one: 250000, two: 550000, perExtra: 400000,
+      newborn: [300000, 500000, 700000], // 첫째, 둘째, 셋째 이상
+    },
+
+    // 연금계좌 세액공제 (소득세법 제59조의3)
+    pension: {
+      savingLimit: 6000000, totalLimit: 9000000, lowGross: 55000000, rateLow: 0.15, rateHigh: 0.12,
+      isaRate: 0.10, isaMax: 3000000,
+    },
+
+    // 신용카드 등 소득공제 (조세특례제한법 제126조의2)
+    card: {
+      thresholdRate: 0.25,
+      rates: { credit: 0.15, debit: 0.30, culture: 0.30, market: 0.40, transit: 0.40 },
+      thresholdOrder: ['credit', 'debit', 'culture', 'market', 'transit'],
+      cultureMaxGross: 70000000,
+      childMaxAge: 20,
+      tiers: [
+        { maxGross: 70000000, base: 3000000, perChild: 500000, maxChildren: 2, extra: 3000000, extraIncludesCulture: true },
+        { maxGross: Infinity, base: 2500000, perChild: 250000, maxChildren: 2, extra: 2000000, extraIncludesCulture: false },
+      ],
+    },
+
+    // 주택자금·청약 (소득세법 제52조, 조특법 제87조)
+    housing: {
+      rate: 0.40, subscriptionLimit: 3000000, subscriptionMaxGross: 70000000, leaseAndSubLimit: 4000000,
+    },
+
+    // 소득공제 종합한도 (조특법 제132조의2): 카드 + 청약 + 주택자금
+    deductionCap: 25000000,
+
+    // 특별세액공제 (소득세법 제59조의4)
+    insurance: { generalLimit: 1000000, generalRate: 0.12, disabledLimit: 1000000, disabledRate: 0.15 },
+    medical: { thresholdRate: 0.03, generalLimit: 7000000, rate: 0.15, prematureRate: 0.20, infertilityRate: 0.30, elderlyAge: 65, childAge: 6 },
+    education: { rate: 0.15, limits: { none: 0, preschool: 3000000, school: 3000000, univ: 9000000, special: Infinity } },
+    donation: {
+      fullRatio: 100 / 110,
+      political: { full: 100000, upTo: 30000000, rate1: 0.15, rate2: 0.25 },
+      hometown: { full: 100000, midUpTo: 200000, midRate: 0.40, rate: 0.15, max: 20000000 },
+      general: { upTo: 10000000, rate1: 0.15, rate2: 0.30, nonReligiousRatio: 0.30, religiousRatio: 0.10 },
+    },
+    standardCredit: 130000,
+    marriageCredit: 500000,
+
+    // 월세 세액공제 (조특법 제95조의2)
+    rent: { maxGross: 80000000, lowGross: 55000000, rateLow: 0.17, rateHigh: 0.15, limit: 10000000 },
+
+    localTaxRate: 0.10,
+  };
+
+  /* ---------- 작은 도구 ---------- */
+  const floor = Math.floor;
+  const pos = v => Math.max(0, v);
+  const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+  const sum = arr => arr.reduce((a, b) => a + b, 0);
+  const pick = (list, v, key) => list.find(x => v <= x[key]);
+  const floorSafe = v => Math.floor(v + 1e-6); // 0.1 같은 부동소수 오차로 1원 덜 나오는 것 방지
+
+  /* ---------- 기본 계산 ---------- */
+  function earnedIncomeDeduction(gross, R) {
+    const b = pick(R.earnedIncomeDeduction.brackets, gross, 'upTo');
+    return Math.min(R.earnedIncomeDeduction.max, floor(b.base + (gross - b.from) * b.rate));
+  }
+
+  function progressiveTax(base, R) {
+    if (base <= 0) return 0;
+    const b = pick(R.taxBrackets, base, 'upTo');
+    return floor(base * b.rate - b.quick);
+  }
+
+  function marginalRate(base, R) {
+    return pick(R.taxBrackets, Math.max(base, 1), 'upTo').rate;
+  }
+
+  function earnedIncomeCredit(calcTax, gross, R) {
+    const c = R.earnedIncomeCredit;
+    const raw = calcTax <= c.threshold ? calcTax * c.rateLow : c.baseHigh + (calcTax - c.threshold) * c.rateHigh;
+    const l = pick(c.limits, gross, 'upTo');
+    const limit = Math.max(l.floor, l.start - (gross - l.from) * l.slope);
+    return floor(Math.min(raw, limit));
+  }
+
+  function estimateSocial(gross, R) {
+    const s = R.socialInsurance;
+    const monthly = gross / 12;
+    const pension = sum(s.pensionMonthlyBase.map(p =>
+      floorSafe(Math.min(Math.max(monthly, p.lower), p.upper) * s.pensionRate) * p.months));
+    const healthMonthly = floorSafe(monthly * s.healthRate);
+    const health = (healthMonthly + floorSafe(healthMonthly * s.longTermCareRatio)) * 12;
+    const employment = floorSafe(monthly * s.employmentRate) * 12;
+    return gross > 0 ? { pension, health, employment } : { pension: 0, health: 0, employment: 0 };
+  }
+
+  /* ---------- 부양가족 판정 ---------- */
+  function classifyDependent(d, R) {
+    const P = R.personal, M = R.medical;
+    const by = num(d.birthYear);
+    const age = by ? R.year - by : null;
+    const incomeOk = d.incomeOk !== false;
+    const disabled = !!d.disabled;
+    let ageOk = false;
+    switch (d.relation) {
+      case 'spouse':  ageOk = true; break;
+      case 'child':   ageOk = age !== null && age <= P.childMaxAge; break;
+      case 'parent':  ageOk = age !== null && age >= P.parentMinAge; break;
+      case 'sibling': ageOk = age !== null && (age <= P.siblingMaxAge || age >= P.siblingMinAge); break;
+    }
+    if (disabled) ageOk = true;
+    const basic = incomeOk && ageOk;
+    const isChild = d.relation === 'child';
+    const C = R.childCredit;
+    const childCredit = basic && isChild && age !== null && age >= C.minAge && !C.excludedBirthYears.includes(by);
+    const cardChild = basic && isChild && age !== null && age <= R.card.childMaxAge;
+    const medicalSpecial = disabled || (age !== null && (age >= M.elderlyAge || age <= M.childAge));
+    const eduType = d.eduType || 'none';
+    const eduAllowed = basic || (eduType === 'univ' && d.relation !== 'parent');
+    return { age, basic, elderly: basic && age !== null && age >= P.elderlyAge, disabled: basic && disabled,
+             childCredit, cardChild, medicalSpecial, eduAllowed, newborn: basic && isChild ? (d.newborn || '') : '' };
+  }
+
+  /* ---------- 인적공제 ---------- */
+  function personalDeduction(p, deps, earnedIncome, R) {
+    const P = R.personal;
+    const items = [['본인', P.basic]];
+    const selfAge = num(p.self && p.self.birthYear) ? R.year - num(p.self.birthYear) : null;
+    if (selfAge !== null && selfAge >= P.elderlyAge) items.push(['본인 경로우대', P.elderly]);
+    if (p.self && p.self.disabled) items.push(['본인 장애인', P.disabled]);
+    const names = { spouse: '배우자', child: '자녀', parent: '부모', sibling: '형제자매' };
+    deps.forEach(d => {
+      if (!d.c.basic) return;
+      items.push([names[d.relation] + ' 기본공제', P.basic]);
+      if (d.c.elderly) items.push([names[d.relation] + ' 경로우대', P.elderly]);
+      if (d.c.disabled) items.push([names[d.relation] + ' 장애인', P.disabled]);
+    });
+    const hasSpouse = !!(p.self && p.self.hasSpouse) || deps.some(d => d.relation === 'spouse');
+    const hasChildBasic = deps.some(d => d.relation === 'child' && d.c.basic);
+    const anyBasic = deps.some(d => d.c.basic);
+    const female = !!(p.self && p.self.female);
+    if (p.self && p.self.singleParent && !hasSpouse && hasChildBasic) items.push(['한부모', P.singleParent]);
+    else if (female && earnedIncome <= P.womanIncomeLimit && (hasSpouse || (p.self.householdHead && anyBasic)))
+      items.push(['부녀자', P.woman]);
+    return { total: sum(items.map(i => i[1])), items };
+  }
+
+  /* ---------- 신용카드 등 ---------- */
+  function cardDeduction(gross, card, childCount, R) {
+    const C = R.card;
+    card = card || {};
+    const cultureOk = gross <= C.cultureMaxGross;
+    const amounts = {
+      credit: num(card.credit) + (cultureOk ? 0 : num(card.culture)),
+      debit: num(card.debit), culture: cultureOk ? num(card.culture) : 0,
+      market: num(card.market), transit: num(card.transit),
+    };
+    const total = sum(Object.values(amounts));
+    const threshold = floor(gross * C.thresholdRate);
+    let remain = threshold;
+    const ded = {};
+    C.thresholdOrder.forEach(k => {
+      const used = Math.min(remain, amounts[k]);
+      remain -= used;
+      ded[k] = floor((amounts[k] - used) * C.rates[k]);
+    });
+    const possible = sum(Object.values(ded));
+    const t = C.tiers.find(x => gross <= x.maxGross);
+    const baseLimit = t.base + t.perChild * Math.min(childCount, t.maxChildren);
+    const baseDed = Math.min(possible, baseLimit);
+    const extraPool = ded.market + ded.transit + (t.extraIncludesCulture ? ded.culture : 0);
+    const extraDed = Math.min(possible - baseDed, t.extra, extraPool);
+    return { amounts, total, threshold, shortfall: pos(threshold - total), ded, possible,
+             baseLimit, baseDed, extraLimit: t.extra, extraDed, deduction: baseDed + extraDed, childCount };
+  }
+
+  /* ---------- 주택자금 ---------- */
+  function housingDeduction(gross, h, R) {
+    const H = R.housing;
+    h = h || {};
+    const subOk = !!h.homelessHead && gross <= H.subscriptionMaxGross;
+    const subscription = subOk ? floor(Math.min(num(h.subscription), H.subscriptionLimit) * H.rate) : 0;
+    const lease = floor(num(h.leaseRepay) * H.rate);
+    const leaseAndSub = Math.min(lease + subscription, H.leaseAndSubLimit);
+    // 청약(조특법)과 주택자금(특별소득공제)을 나눠 기록: 청약 먼저 인정
+    const subPart = Math.min(subscription, leaseAndSub);
+    const leasePart = leaseAndSub - subPart;
+    const mortgageInterest = num(h.mortgageInterest);
+    const mortgageLimit = num(h.mortgageLimit) || 6000000;
+    const mortgagePart = mortgageInterest > 0 ? pos(Math.min(leaseAndSub + mortgageInterest, mortgageLimit) - leaseAndSub) : 0;
+    return { subOk, subscription: subPart, special: leasePart + mortgagePart, lease: leasePart, mortgage: mortgagePart };
+  }
+
+  /* ---------- 특별세액공제 ---------- */
+  function medicalCredit(gross, parts, R) {
+    const M = R.medical;
+    let shortfall = floor(gross * M.thresholdRate);
+    const take = v => { const net = v - shortfall; shortfall = pos(-net); return pos(net); };
+    const general = Math.min(take(parts.general), M.generalLimit);
+    const special = take(parts.special);
+    const premature = take(parts.premature);
+    const infertility = take(parts.infertility);
+    const credit = floor((general + special) * M.rate + premature * M.prematureRate + infertility * M.infertilityRate);
+    const total = parts.general + parts.special + parts.premature + parts.infertility;
+    return { credit, total, threshold: floor(gross * M.thresholdRate) };
+  }
+
+  function donationCredits(earnedIncome, d, R) {
+    const D = R.donation;
+    d = d || {};
+    const tier = (amt, full, rest) => amt <= 0 ? 0 : Math.min(amt, full) * D.fullRatio + rest(pos(amt - full));
+    // 정치자금
+    const pol = Math.min(num(d.political), earnedIncome);
+    const P = D.political;
+    const political = floor(tier(pol, P.full, r => Math.min(r, P.upTo - P.full) * P.rate1 + pos(r - (P.upTo - P.full)) * P.rate2));
+    // 고향사랑
+    const H = D.hometown;
+    const home = Math.min(num(d.hometown), H.max, pos(earnedIncome - pol));
+    const hometown = floor(tier(home, H.full, r => Math.min(r, H.midUpTo - H.full) * H.midRate + pos(r - (H.midUpTo - H.full)) * H.rate));
+    // 특례 + 일반(종교 포함)
+    let base = pos(earnedIncome - pol - home);
+    const special = Math.min(num(d.special), base);
+    base = pos(base - special);
+    const G = D.general;
+    const nonRel = num(d.general), rel = num(d.religious);
+    const limit = rel > 0 ? base * G.religiousRatio + Math.min(base * (G.nonReligiousRatio - G.religiousRatio), nonRel)
+                          : base * G.nonReligiousRatio;
+    const general = Math.min(nonRel + rel, floor(limit));
+    const eligible = special + general;
+    const gs = floor(Math.min(eligible, G.upTo) * G.rate1 + pos(eligible - G.upTo) * G.rate2);
+    return { political, hometown, generalSpecial: gs, eligible };
+  }
+
+  /* ---------- 한 사람 계산 ---------- */
+  function computePerson(p, R) {
+    R = R || TAX_RULES;
+    const gross = pos(num(p.gross));
+    const deps = (p.dependents || []).map(d => Object.assign({}, d, { c: classifyDependent(d, R) }));
+    const earnedDed = earnedIncomeDeduction(gross, R);
+    const earnedIncome = pos(gross - earnedDed);
+    const social = p.socialAuto === false ? {
+      pension: num(p.social && p.social.pension), health: num(p.social && p.social.health),
+      employment: num(p.social && p.social.employment) } : estimateSocial(gross, R);
+    const personal = personalDeduction(p, deps, earnedIncome, R);
+    const childCardCount = deps.filter(d => d.c.cardChild).length;
+    const card = cardDeduction(gross, p.card, childCardCount, R);
+    const housing = housingDeduction(gross, p.housing, R);
+
+    // 세액공제 공통 요소
+    const C = R.childCredit;
+    const nChild = deps.filter(d => d.c.childCredit).length;
+    const childCredit = nChild === 0 ? 0 : nChild === 1 ? C.one : C.two + (nChild - 2) * C.perExtra;
+    const newbornCredit = sum(deps.map(d => d.c.newborn ? C.newborn[Math.min(num(d.c.newborn), 3) - 1] || 0 : 0));
+
+    const PN = R.pension;
+    const pen = p.pension || {};
+    const savingIn = Math.min(num(pen.saving), PN.savingLimit);
+    const pensionBase = Math.min(savingIn + num(pen.irp), PN.totalLimit);
+    const isaBase = Math.min(num(pen.isa) * PN.isaRate, PN.isaMax);
+    const pensionRate = gross <= PN.lowGross ? PN.rateLow : PN.rateHigh;
+    const pensionCredit = floor((pensionBase + isaBase) * pensionRate);
+
+    const I = R.insurance;
+    const insuranceCredit = floor(Math.min(num(p.insuranceGeneral), I.generalLimit) * I.generalRate
+                                + Math.min(num(p.insuranceDisabled), I.disabledLimit) * I.disabledRate);
+
+    const medical = medicalCredit(gross, {
+      general: sum(deps.filter(d => !d.c.medicalSpecial).map(d => num(d.medical))),
+      special: num(p.selfMedical) + sum(deps.filter(d => d.c.medicalSpecial).map(d => num(d.medical))),
+      premature: num(p.premature), infertility: num(p.infertility),
+    }, R);
+
+    const E = R.education;
+    const eduDeps = sum(deps.filter(d => d.c.eduAllowed).map(d => Math.min(num(d.education), E.limits[d.eduType || 'none'] || 0)));
+    const educationCredit = floor((num(p.selfEducation) + eduDeps) * E.rate);
+
+    const donation = donationCredits(earnedIncome, p.donation, R);
+
+    const RT = R.rent;
+    const rentOk = p.rent && p.rent.eligible && gross <= RT.maxGross;
+    const rentCredit = rentOk ? floor(Math.min(num(p.rent.amount), RT.limit) * (gross <= RT.lowGross ? RT.rateLow : RT.rateHigh)) : 0;
+    const marriageCredit = p.married2026 ? R.marriageCredit : 0;
+
+    function run(method) {
+      const special = method === 'special';
+      const capItems = card.deduction + housing.subscription + (special ? housing.special : 0);
+      const capped = Math.min(capItems, R.deductionCap);
+      const deductions = {
+        personal: personal.total,
+        pension: social.pension,
+        health: special ? social.health : 0,
+        employment: special ? social.employment : 0,
+        housingSpecial: special ? housing.special : 0,
+        subscription: housing.subscription,
+        card: card.deduction,
+        capCut: capItems - capped,
+      };
+      const totalDed = deductions.personal + deductions.pension + deductions.health + deductions.employment + capped;
+      const taxBase = pos(earnedIncome - totalDed);
+      const calcTax = progressiveTax(taxBase, R);
+      const credits = {
+        earned: earnedIncomeCredit(calcTax, gross, R),
+        child: childCredit, newborn: newbornCredit, pension: pensionCredit, marriage: marriageCredit,
+        political: donation.political, hometown: donation.hometown,
+        insurance: special ? insuranceCredit : 0, medical: special ? medical.credit : 0,
+        education: special ? educationCredit : 0, donation: special ? donation.generalSpecial : 0,
+        rent: special ? rentCredit : 0, standard: special ? 0 : R.standardCredit,
+      };
+      const creditTotal = sum(Object.values(credits));
+      const decided = pos(calcTax - creditTotal);
+      return { method, deductions, totalDed, taxBase, calcTax, credits, creditTotal, decided,
+               unusedCredit: pos(creditTotal - calcTax) };
+    }
+
+    const a = run('special'), b = run('standard');
+    const best = b.decided < a.decided ? b : a;
+    const local = floor(best.decided * R.localTaxRate);
+    const hasPrepaid = p.prepaid !== null && p.prepaid !== undefined && p.prepaid !== '';
+    const prepaid = hasPrepaid ? num(p.prepaid) : null;
+    const refund = hasPrepaid ? prepaid - best.decided : null;
+    const refundLocal = hasPrepaid ? floor(prepaid * R.localTaxRate) - local : null;
+    return {
+      gross, earnedDed, earnedIncome, social, personal, card, housing, medical, deps,
+      childCount: nChild, childCardCount, pensionRate, pensionBase,
+      result: best, alt: best === a ? b : a,
+      local, prepaid, refund, refundLocal, refundTotal: hasPrepaid ? refund + refundLocal : null,
+      totalTax: best.decided + local,
+      marginal: marginalRate(best.taxBase, R),
+    };
+  }
+
+  /* ---------- 화면 상태 → 사람별 입력 ---------- */
+  function buildPeople(state, assignment) {
+    const s = state;
+    const spouseOn = !!(s.spouse && s.spouse.enabled);
+    const deps = (s.dependents || []).filter(d => !(spouseOn && d.relation === 'spouse'));
+    const whoOf = (d, i) => assignment ? assignment[i] : (d.who || 'me');
+    const mine = [], theirs = [];
+    deps.forEach((d, i) => (spouseOn && whoOf(d, i) === 'spouse' ? theirs : mine).push(d));
+    const me = Object.assign({}, s, { dependents: mine, self: Object.assign({}, s.self, { hasSpouse: s.self.hasSpouse || spouseOn }) });
+    if (!spouseOn) return { me, spouse: null, movable: deps };
+    const sp = s.spouse;
+    const pTotal = num(sp.pension);
+    const spouse = {
+      gross: num(sp.gross), prepaid: sp.prepaid, socialAuto: true,
+      self: { hasSpouse: true, female: false, householdHead: false },
+      dependents: theirs,
+      card: { credit: num(sp.credit), debit: num(sp.debit) },
+      pension: { saving: Math.min(pTotal, TAX_RULES.pension.savingLimit), irp: pos(pTotal - TAX_RULES.pension.savingLimit) },
+    };
+    return { me, spouse, movable: deps };
+  }
+
+  function computeCouple(state, assignment, R) {
+    const { me, spouse, movable } = buildPeople(state, assignment);
+    const a = computePerson(me, R);
+    const b = spouse ? computePerson(spouse, R) : null;
+    return { me: a, spouse: b, movable, total: a.totalTax + (b ? b.totalTax : 0) };
+  }
+
+  // 부양가족 배치 전체 탐색 (최대 2^10)
+  function bestAssignment(state, R) {
+    const base = buildPeople(state).movable;
+    const n = Math.min(base.length, 10);
+    const current = base.map(d => d.who || 'me');
+    let best = { total: Infinity };
+    for (let mask = 0; mask < (1 << n); mask++) {
+      const asg = base.map((_, i) => (i < n && (mask >> i) & 1) ? 'spouse' : (i < n ? 'me' : current[i]));
+      const r = computeCouple(state, asg, R);
+      const moves = asg.filter((w, i) => w !== current[i]).length;
+      if (r.total < best.total || (r.total === best.total && moves < best.moves)) best = { total: r.total, assignment: asg, moves };
+    }
+    const now = computeCouple(state, current, R).total;
+    return { assignment: best.assignment, total: best.total, current: now, gain: now - best.total };
+  }
+
+  /* ---------- 더 받으려면 (본인 기준 시나리오 비교) ---------- */
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function myTax(state, R) { return computeCouple(state, null, R).me.totalTax; }
+
+  function suggestions(state, R) {
+    R = R || TAX_RULES;
+    const out = [];
+    const cur = computeCouple(state, null, R).me;
+    const baseTax = cur.totalTax;
+    const gain = mutate => { const s = clone(state); mutate(s); return baseTax - myTax(s, R); };
+
+    if (cur.result.decided === 0) {
+      out.push({ kind: 'info', text: '결정세액이 이미 0원이에요. 공제를 더 받아도 환급액은 늘지 않고, 낸 세금(기납부세액)까지만 돌려받습니다.' });
+    }
+
+    // 1) 연금저축·IRP
+    const pen = state.pension || {};
+    const room = pos(R.pension.totalLimit - Math.min(num(pen.saving), R.pension.savingLimit) - num(pen.irp));
+    if (room > 0 && cur.result.decided > 0) {
+      const full = gain(s => { s.pension.irp = num(s.pension.irp) + room; });
+      // 세금이 0이 되는 지점 이상은 효과가 없으니, 효과가 다 나는 최소 금액을 찾는다 (10만원 단위)
+      let lo = 0, hi = Math.ceil(room / 100000);
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        const g = gain(s => { s.pension.irp = num(s.pension.irp) + Math.min(mid * 100000, room); });
+        if (g >= full) hi = mid; else lo = mid + 1;
+      }
+      const need = Math.min(lo * 100000, room);
+      const zeroNote = full >= baseTax ? ' 이 금액이면 결정세액이 0원이 되니 그 이상은 넣어도 올해 세금은 더 줄지 않아요.' : '';
+      if (full > 0) out.push({ kind: 'gain', gain: full, amount: need,
+        text: `12월 31일까지 연금저축·IRP에 ${won(need)} 더 넣으면 세금이 ${won(full)} 줄어요 (공제율 ${Math.round(cur.pensionRate * 1100) / 10}%, 지방소득세 포함). 연금저축은 600만원, IRP와 합쳐 900만원까지 공제됩니다.${zeroNote}` });
+    }
+
+    // 2) 카드 25% 문턱과 결제수단
+    const card = cur.card;
+    if (card.shortfall > 0) {
+      out.push({ kind: 'info', text: `카드 사용액이 총급여의 25%(${won(card.threshold)})에 ${won(card.shortfall)} 모자라 카드 공제가 0원이에요. 문턱까지는 혜택이 큰 신용카드를 써도 공제 차이가 없습니다.` });
+    } else if (cur.result.decided > 0) {
+      const step = 1000000;
+      const gDebit = gain(s => { s.card.debit = num(s.card.debit) + step; });
+      const gCredit = gain(s => { s.card.credit = num(s.card.credit) + step; });
+      const gMarket = gain(s => { s.card.market = num(s.card.market) + step; });
+      if (card.baseDed < card.baseLimit) {
+        out.push({ kind: 'gain', gain: gDebit,
+          text: `카드 공제 기본한도(${won(card.baseLimit)})가 ${won(card.baseLimit - card.baseDed)} 남았어요. 앞으로 쓰는 100만원을 체크카드·현금영수증으로 결제하면 세금이 ${won(gDebit)} 줄어요 (신용카드면 ${won(gCredit)}).` });
+      } else if (gMarket > 0) {
+        out.push({ kind: 'gain', gain: gMarket,
+          text: `카드 공제 기본한도를 다 채웠어요. 이제는 전통시장·대중교통${cur.gross <= R.card.cultureMaxGross ? '·문화' : ''} 사용분만 추가로 공제돼요. 전통시장에서 100만원 더 쓰면 세금이 ${won(gMarket)} 줄어요 (추가한도 ${won(card.extraLimit)}).` });
+      } else {
+        out.push({ kind: 'info', text: '카드 공제 기본한도와 추가한도를 모두 채웠어요. 카드를 더 써도 공제는 늘지 않습니다.' });
+      }
+    }
+
+    // 3) 고향사랑기부 10만원
+    const home = num(state.donation && state.donation.hometown);
+    if (home < 100000 && cur.result.decided > 0) {
+      const add = 100000 - home;
+      const g = gain(s => { s.donation.hometown = home + add; });
+      if (g > 0) out.push({ kind: 'gain', gain: g,
+        text: `고향사랑기부를 ${won(add)} 더 하면 세금이 ${won(g)} 줄고, 기부액의 30% 안에서 답례품도 받아요. 10만원까지는 사실상 전액 돌려받습니다.` });
+    }
+
+    // 4) 주택청약
+    const H = state.housing || {};
+    if (H.homelessHead && cur.gross <= R.housing.subscriptionMaxGross && num(H.subscription) < R.housing.subscriptionLimit && cur.result.decided > 0) {
+      const add = R.housing.subscriptionLimit - num(H.subscription);
+      const g = gain(s => { s.housing.subscription = R.housing.subscriptionLimit; });
+      if (g > 0) out.push({ kind: 'gain', gain: g,
+        text: `주택청약에 ${won(add)} 더 넣어 300만원을 채우면 세금이 ${won(g)} 줄어요.` });
+    }
+
+    // 5) 의료비 3% 문턱
+    if (cur.medical.total > 0 && cur.medical.credit === 0) {
+      out.push({ kind: 'info', text: `의료비 ${won(cur.medical.total)}가 총급여 3%(${won(cur.medical.threshold)})를 넘지 못해 공제가 0원이에요. 맞벌이라면 급여가 적은 쪽으로 몰면 문턱이 낮아집니다.` });
+    }
+
+    // 6) 월세 안내
+    if (!num(state.rent && state.rent.amount) && cur.gross > 0 && cur.gross <= R.rent.maxGross) {
+      out.push({ kind: 'info', text: `월세를 내고 있다면 입력해 보세요. 총급여 8천만원 이하라 낸 월세의 ${cur.gross <= R.rent.lowGross ? 17 : 15}%(연 1,000만원 한도)를 세액공제 받을 수 있어요.` });
+    }
+
+    // 7) 표준세액공제 선택 안내
+    if (cur.result.method === 'standard') {
+      out.push({ kind: 'info', text: '보험료·의료비·교육비·기부금·월세 공제와 건강·고용보험료 공제를 합친 것보다 표준세액공제 13만원이 유리해서 표준세액공제로 계산했어요.' });
+    }
+
+    out.sort((x, y) => (y.gain || 0) - (x.gain || 0));
+    return out;
+  }
+
+  function won(n) { return Math.round(n).toLocaleString('ko-KR') + '원'; }
+
+  root.TaxEngine = {
+    TAX_RULES, earnedIncomeDeduction, progressiveTax, earnedIncomeCredit, estimateSocial,
+    classifyDependent, cardDeduction, medicalCredit, donationCredits, housingDeduction,
+    computePerson, computeCouple, buildPeople, bestAssignment, suggestions, won,
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+
+<!-- ============================================================
+     화면 (입력 ↔ 상태 ↔ 결과 렌더링)
+     ============================================================ -->
+<script id="ui">
+(function () {
+  'use strict';
+  const E = window.TaxEngine;
+  const STORAGE_KEY = 'yearendTaxSim2026';
+
+  const DEFAULT_STATE = {
+    gross: 0, prepaid: null, socialAuto: true, social: { pension: 0, health: 0, employment: 0 },
+    self: { birthYear: '', female: false, disabled: false, hasSpouse: false, householdHead: true, singleParent: false },
+    married2026: false, dependents: [],
+    selfMedical: 0, selfEducation: 0, insuranceGeneral: 0, insuranceDisabled: 0, infertility: 0, premature: 0,
+    card: { credit: 0, debit: 0, culture: 0, market: 0, transit: 0 },
+    pension: { saving: 0, irp: 0, isa: 0 },
+    rent: { amount: 0, eligible: false },
+    housing: { subscription: 0, homelessHead: false, leaseRepay: 0, mortgageInterest: 0, mortgageLimit: 6000000 },
+    donation: { political: 0, hometown: 0, special: 0, general: 0, religious: 0 },
+    spouse: { enabled: false, gross: 0, prepaid: null, credit: 0, debit: 0, pension: 0 },
+  };
+
+  const SAMPLE_STATE = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE)), {
+    gross: 50000000, prepaid: 2400000,
+    self: { birthYear: 1988, female: false, disabled: false, hasSpouse: true, householdHead: true, singleParent: false },
+    dependents: [
+      { relation: 'spouse', birthYear: 1990, incomeOk: true, disabled: false, medical: 0, education: 0, eduType: 'none', who: 'me' },
+      { relation: 'child', birthYear: 2015, incomeOk: true, disabled: false, medical: 300000, education: 1200000, eduType: 'school', who: 'me' },
+      { relation: 'child', birthYear: 2020, incomeOk: true, disabled: false, medical: 500000, education: 1800000, eduType: 'preschool', who: 'me' },
+    ],
+    card: { credit: 15000000, debit: 5000000, culture: 300000, market: 500000, transit: 700000 },
+    pension: { saving: 3000000, irp: 0, isa: 0 },
+    insuranceGeneral: 1000000, selfMedical: 400000,
+  });
+
+  let state = load();
+
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (s) return deepMerge(JSON.parse(JSON.stringify(DEFAULT_STATE)), s);
+    } catch (e) { /* 저장값이 없거나 깨졌으면 기본값 */ }
+    return JSON.parse(JSON.stringify(DEFAULT_STATE));
+  }
+  function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* 저장 불가 환경 무시 */ } }
+  function deepMerge(base, add) {
+    Object.keys(add || {}).forEach(k => {
+      if (add[k] && typeof add[k] === 'object' && !Array.isArray(add[k]) && base[k] && typeof base[k] === 'object') deepMerge(base[k], add[k]);
+      else base[k] = add[k];
+    });
+    return base;
+  }
+
+  /* ---------- 경로 기반 바인딩 ---------- */
+  const getPath = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
+  function setPath(o, p, v) { const ks = p.split('.'); const last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; }
+  const parseMoney = s => { const d = String(s).replace(/[^0-9]/g, ''); return d === '' ? null : Number(d); };
+  const fmt = n => (n === null || n === undefined || n === '' ? '' : Number(n).toLocaleString('ko-KR'));
+  const won = E.won;
+  function manwon(n) {
+    if (!n) return '';
+    const eok = Math.floor(n / 1e8), man = Math.floor((n % 1e8) / 1e4);
+    return (eok ? eok + '억 ' : '') + (man ? man.toLocaleString('ko-KR') + '만' : '') + '원';
+  }
+  const nullable = new Set(['prepaid', 'spouse.prepaid']);
+
+  function readInput(el) {
+    if (el.type === 'checkbox') return el.checked;
+    if (el.classList.contains('money')) {
+      const v = parseMoney(el.value);
+      return v === null && !nullable.has(el.dataset.path) && !el.dataset.depField ? 0 : v;
+    }
+    if (el.tagName === 'SELECT' && /^\d+$/.test(el.value)) return Number(el.value);
+    return el.value;
+  }
+  function writeInput(el, v) {
+    if (el.type === 'checkbox') el.checked = !!v;
+    else if (el.classList.contains('money')) el.value = v ? fmt(v) : (v === 0 && !nullable.has(el.dataset.path) ? '' : (v == null ? '' : fmt(v)));
+    else el.value = v == null ? '' : v;
+    updateHint(el);
+  }
+  function updateHint(el) {
+    if (!el.classList.contains('money')) return;
+    let h = el.parentElement.querySelector('.mw');
+    if (!h) { h = document.createElement('span'); h.className = 'hint mw'; el.insertAdjacentElement('afterend', h); }
+    const v = parseMoney(el.value);
+    h.textContent = v ? '= ' + manwon(v) : '';
+  }
+
+  function syncStaticInputs() {
+    document.querySelectorAll('#form [data-path]').forEach(el => writeInput(el, getPath(state, el.dataset.path)));
+    document.getElementById('spouseBox').classList.toggle('hidden', !state.spouse.enabled);
+    toggleSocial();
+  }
+  function toggleSocial() {
+    const auto = state.socialAuto !== false;
+    if (auto) {
+      const est = E.estimateSocial(Number(state.gross) || 0, E.TAX_RULES);
+      ['pension', 'health', 'employment'].forEach(k => {
+        const el = document.querySelector(`[data-path="social.${k}"]`);
+        el.value = fmt(est[k]); el.disabled = true; updateHint(el);
+      });
+    } else {
+      document.querySelectorAll('[data-path^="social."]').forEach(el => { el.disabled = false; });
+    }
+  }
+
+  document.getElementById('form').addEventListener('input', e => {
+    const el = e.target;
+    if (el.dataset.path) {
+      setPath(state, el.dataset.path, readInput(el));
+      updateHint(el);
+      if (el.dataset.path === 'spouse.enabled') { document.getElementById('spouseBox').classList.toggle('hidden', !el.checked); renderDeps(); }
+      if (el.dataset.path === 'socialAuto' && !el.checked) {
+        // 직접 입력으로 바꾸면 지금 추정치를 출발점으로 넣어 둔다
+        state.social = E.estimateSocial(Number(state.gross) || 0, E.TAX_RULES);
+        ['pension', 'health', 'employment'].forEach(k => writeInput(document.querySelector(`[data-path="social.${k}"]`), state.social[k]));
+      }
+      if (el.dataset.path === 'socialAuto' || el.dataset.path === 'gross') toggleSocial();
+    } else if (el.dataset.depField) {
+      const d = state.dependents[Number(el.dataset.depIndex)];
+      d[el.dataset.depField] = readInput(el);
+      updateHint(el);
+      if (['relation', 'birthYear', 'incomeOk', 'disabled', 'eduType'].includes(el.dataset.depField)) renderBadges();
+    } else return;
+    changed();
+  });
+  document.getElementById('form').addEventListener('change', e => {
+    const el = e.target;
+    if (el.classList.contains('money')) el.value = fmt(parseMoney(el.value));
+    if (el.dataset.depField === 'relation') renderDeps();
+  });
+  document.getElementById('form').addEventListener('click', e => {
+    const add = e.target.dataset.add;
+    if (add) {
+      state.dependents.push({ relation: add, birthYear: '', incomeOk: true, disabled: false, newborn: '', medical: 0, education: 0, eduType: 'none', who: 'me' });
+      renderDeps(); changed();
+    }
+    if (e.target.dataset.remove !== undefined) {
+      state.dependents.splice(Number(e.target.dataset.remove), 1);
+      renderDeps(); changed();
+    }
+  });
+  document.getElementById('loadSample').addEventListener('click', () => { state = JSON.parse(JSON.stringify(SAMPLE_STATE)); syncStaticInputs(); renderDeps(); changed(); });
+  document.getElementById('resetAll').addEventListener('click', () => {
+    if (!confirm('입력한 값을 모두 지울까요?')) return;
+    state = JSON.parse(JSON.stringify(DEFAULT_STATE)); syncStaticInputs(); renderDeps(); changed();
+  });
+
+  /* ---------- 부양가족 ---------- */
+  const REL = { spouse: '배우자', child: '자녀·손자녀', parent: '부모·조부모', sibling: '형제자매' };
+  const EDU = { none: '교육비 없음', preschool: '미취학(어린이집·유치원·학원·체육시설)', school: '초·중·고 (초2 이하 예체능 학원 포함)', univ: '대학생', special: '장애인 특수교육' };
+
+  function renderDeps() {
+    const box = document.getElementById('deps');
+    const spouseOn = state.spouse.enabled;
+    box.innerHTML = state.dependents.map((d, i) => {
+      const opt = (map, val) => Object.entries(map).map(([k, v]) => `<option value="${k}"${k === val ? ' selected' : ''}>${v}</option>`).join('');
+      const isChild = d.relation === 'child';
+      const skip = spouseOn && d.relation === 'spouse';
+      return `<div class="dep" data-i="${i}">
+        <div class="row">
+          <label class="f"><span class="t">관계</span><select data-dep-index="${i}" data-dep-field="relation">${opt(REL, d.relation)}</select></label>
+          <label class="f"><span class="t">출생연도</span><input type="number" data-dep-index="${i}" data-dep-field="birthYear" value="${d.birthYear || ''}" placeholder="예: 2015"></label>
+          ${isChild ? `<label class="f"><span class="t">2026년 출생·입양</span><select data-dep-index="${i}" data-dep-field="newborn">${opt({ '': '아니오', 1: '첫째', 2: '둘째', 3: '셋째 이상' }, String(d.newborn || ''))}</select></label>` : ''}
+          <label class="f"><span class="t">의료비</span><input type="text" class="money" data-dep-index="${i}" data-dep-field="medical" inputmode="numeric" value="${d.medical ? fmt(d.medical) : ''}"></label>
+          ${d.relation !== 'parent' ? `<label class="f"><span class="t">교육비 종류</span><select data-dep-index="${i}" data-dep-field="eduType">${opt(EDU, d.eduType || 'none')}</select></label>
+          <label class="f"><span class="t">교육비</span><input type="text" class="money" data-dep-index="${i}" data-dep-field="education" inputmode="numeric" value="${d.education ? fmt(d.education) : ''}"></label>` : ''}
+          ${spouseOn && !skip ? `<label class="f"><span class="t">누가 공제?</span><select data-dep-index="${i}" data-dep-field="who">${opt({ me: '나', spouse: '배우자' }, d.who || 'me')}</select></label>` : ''}
+        </div>
+        <div class="who" style="margin-top:8px; flex-wrap:wrap">
+          <label class="check"><input type="checkbox" data-dep-index="${i}" data-dep-field="incomeOk" ${d.incomeOk !== false ? 'checked' : ''}> 소득요건 충족</label>
+          <label class="check"><input type="checkbox" data-dep-index="${i}" data-dep-field="disabled" ${d.disabled ? 'checked' : ''}> 장애인</label>
+          <button class="btn small ghost" data-remove="${i}">삭제</button>
+        </div>
+        <div class="badges" id="badge-${i}">${skip ? '<span class="badge off">맞벌이라 기본공제 대상 아님 (배우자 본인이 계산)</span>' : ''}</div>
+      </div>`;
+    }).join('') || '<p class="muted" style="margin:0">부양가족이 없으면 비워두세요.</p>';
+    box.querySelectorAll('.money').forEach(updateHint);
+    renderBadges();
+  }
+
+  function renderBadges() {
+    const R = E.TAX_RULES;
+    state.dependents.forEach((d, i) => {
+      const el = document.getElementById('badge-' + i);
+      if (!el || (state.spouse.enabled && d.relation === 'spouse')) return;
+      const c = E.classifyDependent(d, R);
+      const b = (ok, text) => `<span class="badge${ok ? '' : ' off'}">${ok ? '✓ ' : ''}${text}</span>`;
+      const parts = [];
+      if (!d.birthYear && d.relation !== 'spouse') parts.push('<span class="badge off">출생연도를 넣어주세요</span>');
+      parts.push(b(c.basic, c.age !== null ? `기본공제 (${c.age}세)` : '기본공제'));
+      if (c.elderly) parts.push(b(true, '경로우대 100만'));
+      if (c.disabled) parts.push(b(true, '장애인 200만'));
+      if (d.relation === 'child') {
+        parts.push(b(c.childCredit, '자녀세액공제'));
+        parts.push(b(c.cardChild, '카드 한도 가산'));
+        if (Number(d.birthYear) === 2017) parts.push('<span class="badge off">2017년생은 2026년 자녀세액공제 제외</span>');
+      }
+      if (c.medicalSpecial && Number(d.medical)) parts.push(b(true, '의료비 한도 없음'));
+      el.innerHTML = parts.join('');
+    });
+  }
+
+  /* ---------- 결과 ---------- */
+  function changed() { save(); renderResult(); }
+
+  function row(label, v, cls) { return `<tr class="${cls || ''}"><td>${label}</td><td class="v">${v}</td></tr>`; }
+
+  function renderResult() {
+    const R = E.TAX_RULES;
+    const out = document.getElementById('result');
+    if (!(Number(state.gross) > 0)) {
+      out.innerHTML = `<div class="card"><h2>예상 결과</h2><p class="muted">총급여를 넣으면 바로 계산합니다. ‘예시 값 넣어보기’로 먼저 둘러봐도 됩니다.</p></div>`;
+      return;
+    }
+    const couple = E.computeCouple(state, null, R);
+    const me = couple.me, r = me.result;
+    let head;
+    if (me.refundTotal === null) {
+      head = `<div class="muted">결정세액 (지방소득세 포함)</div><div class="big">${won(me.totalTax)}</div>
+              <div class="muted">기납부 소득세를 넣으면 환급·추가납부액을 보여줍니다.</div>`;
+    } else if (me.refundTotal >= 0) {
+      head = `<div class="muted">예상 환급액 (지방소득세 포함)</div><div class="big good">${won(me.refundTotal)}</div>`;
+    } else {
+      head = `<div class="muted">예상 추가 납부액 (지방소득세 포함)</div><div class="big bad">${won(-me.refundTotal)}</div>`;
+    }
+    const cr = r.credits;
+    const creditRows = [
+      ['근로소득세액공제', cr.earned], ['자녀세액공제', cr.child], ['출산·입양', cr.newborn], ['연금계좌', cr.pension],
+      ['보험료', cr.insurance], ['의료비', cr.medical], ['교육비', cr.education], ['기부금(특례·일반)', cr.donation],
+      ['정치자금', cr.political], ['고향사랑', cr.hometown], ['월세', cr.rent], ['혼인', cr.marriage], ['표준세액공제', cr.standard],
+    ].filter(x => x[1] > 0).map(x => row(x[0], won(x[1]), 'sub')).join('');
+    const dd = r.deductions;
+    const dedRows = [
+      ['인적공제', dd.personal], ['국민연금', dd.pension], ['건강·장기요양보험', dd.health], ['고용보험', dd.employment],
+      ['주택자금', dd.housingSpecial], ['주택청약', dd.subscription], ['신용카드 등', dd.card], ['종합한도 초과분', -dd.capCut],
+    ].filter(x => x[1] !== 0).map(x => row(x[0], won(x[1]), 'sub')).join('');
+    const c = me.card;
+
+    let html = `<div class="card"><h2>예상 결과 <small>본인</small></h2>${head}
+      <table class="bd" style="margin-top:10px">
+        ${row('총급여', won(me.gross))}
+        ${row('근로소득공제', '− ' + won(me.earnedDed), 'sub')}
+        ${row('근로소득금액', won(me.earnedIncome))}
+        ${row('소득공제 합계', '− ' + won(r.totalDed))}${dedRows}
+        ${row('과세표준', won(r.taxBase) + ` <span class="muted">(${Math.round(me.marginal * 100)}% 구간)</span>`)}
+        ${row('산출세액', won(r.calcTax))}
+        ${row('세액공제 합계', '− ' + won(Math.min(r.creditTotal, r.calcTax)))}${creditRows}
+        ${row('결정세액 (소득세)', won(r.decided), 'sum')}
+        ${row('지방소득세', won(me.local))}
+        ${me.prepaid !== null ? row('기납부 소득세 + 지방세', won(me.prepaid + Math.floor(me.prepaid * R.localTaxRate))) : ''}
+      </table>
+      ${r.unusedCredit > 0 ? `<p class="warn">세액공제가 산출세액보다 ${won(r.unusedCredit)} 많아 그만큼은 쓰이지 않았어요.</p>` : ''}
+      <p class="muted">${r.method === 'standard' ? '표준세액공제(13만원)가 더 유리해 그쪽으로 계산했어요.' : '특별공제(보험료·의료비 등)로 계산했어요. 표준세액공제였다면 결정세액 ' + won(me.alt.decided) + '.'}</p>
+    </div>
+    <div class="card"><h2>카드 공제 상세</h2>
+      <table class="bd">
+        ${row('사용액 합계', won(c.total))}
+        ${row('최저사용금액 (총급여 25%)', won(c.threshold))}
+        ${row('공제 가능액', won(c.possible))}
+        ${row('기본한도' + (c.childCount ? ` (자녀 ${Math.min(c.childCount, 2)}명 가산)` : ''), won(c.baseLimit))}
+        ${row('기본공제', won(c.baseDed), 'sub')}
+        ${row('추가공제 (한도 ' + won(c.extraLimit) + ')', won(c.extraDed), 'sub')}
+        ${row('카드 소득공제', won(c.deduction), 'sum')}
+      </table>
+    </div>`;
+
+    if (couple.spouse) {
+      const sp = couple.spouse;
+      const best = E.bestAssignment(state, R);
+      html += `<div class="card"><h2>맞벌이 합계</h2>
+        <table class="bd">
+          ${row('본인 세금', won(me.totalTax))}${row('배우자 세금', won(sp.totalTax))}${row('부부 합계', won(couple.total), 'sum')}
+          ${sp.refundTotal !== null ? row('배우자 예상 환급', won(sp.refundTotal)) : ''}
+        </table>
+        ${best.gain > 0 ? `<p>부양가족을 다르게 배치하면 부부 세금이 <b style="color:var(--good)">${won(best.gain)}</b> 줄어요.</p>
+          <p class="muted">${couple.movable.map((d, i) => `${REL[d.relation]}${d.birthYear ? '(' + d.birthYear + ')' : ''} → ${best.assignment[i] === 'me' ? '나' : '배우자'}`).join(', ')}</p>
+          <button class="btn primary small" id="applyBest">이 배치로 바꾸기</button>`
+        : `<p class="muted">지금 배치가 부부 합계로 가장 유리해요.</p>`}
+      </div>`;
+      setTimeout(() => {
+        const btn = document.getElementById('applyBest');
+        if (btn) btn.onclick = () => {
+          let k = 0;
+          state.dependents.forEach(d => { if (d.relation !== 'spouse') d.who = best.assignment[k++]; });
+          renderDeps(); changed();
+        };
+      });
+    }
+
+    const tips = E.suggestions(state, R);
+    html += `<div class="card"><h2>더 받으려면</h2><div class="tips">${tips.length ? tips.map(t =>
+      `<div class="tip${t.kind === 'info' ? ' info' : ''}">${t.kind === 'gain' ? `<b class="gain">+${won(t.gain)}</b> ` : ''}${t.text}</div>`).join('')
+      : '<p class="muted">지금 입력으로는 더 줄일 방법을 찾지 못했어요.</p>'}</div>
+      <p class="muted" style="margin-top:8px">금액은 다른 입력을 그대로 두고 그 항목만 바꿔 다시 계산한 차이예요.</p></div>`;
+    out.innerHTML = html;
+  }
+
+  syncStaticInputs();
+  renderDeps();
+  renderResult();
+})();
+</script>
+</body>
+</html>

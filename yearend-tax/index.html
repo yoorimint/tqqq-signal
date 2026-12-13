@@ -63,6 +63,10 @@
   footer a { color: var(--accent); }
   .who { display: flex; gap: 10px; font-size: 13px; }
   .hidden { display: none !important; }
+  .cap { font-size: 12.5px; line-height: 1.5; color: var(--text); background: var(--chip); border-radius: 8px; padding: 6px 9px; }
+  .cap:empty { display: none; }
+  .plan { margin: 10px 0 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; }
+  .plan li { border-left: 3px solid var(--accent); padding: 2px 0 2px 9px; }
 </style>
 </head>
 <body>
@@ -121,10 +125,11 @@
 
   <div class="card">
     <h2>카드·현금영수증 사용액 <small>본인 + 소득요건 충족 가족(형제자매 제외)</small></h2>
+    <p class="cap" data-cap="card.summary" style="margin:0 0 12px"></p>
     <div class="grid">
       <label class="f"><span class="t">신용카드</span><input type="text" class="money" data-path="card.credit" inputmode="numeric"><span class="hint">아래 칸에 넣은 금액은 빼고</span></label>
       <label class="f"><span class="t">체크카드·현금영수증</span><input type="text" class="money" data-path="card.debit" inputmode="numeric"></label>
-      <label class="f"><span class="t">도서·공연·박물관·영화·신문·체육시설</span><input type="text" class="money" data-path="card.culture" inputmode="numeric"><span class="hint">총급여 7천만원 이하만 30%. 초과면 신용카드로 계산</span></label>
+      <label class="f"><span class="t">도서·공연·박물관·영화·신문·체육시설</span><input type="text" class="money" data-path="card.culture" inputmode="numeric"></label>
       <label class="f"><span class="t">전통시장</span><input type="text" class="money" data-path="card.market" inputmode="numeric"></label>
       <label class="f"><span class="t">대중교통</span><input type="text" class="money" data-path="card.transit" inputmode="numeric"></label>
     </div>
@@ -133,32 +138,32 @@
   <div class="card">
     <h2>연금저축·IRP</h2>
     <div class="grid">
-      <label class="f"><span class="t">연금저축 납입액</span><input type="text" class="money" data-path="pension.saving" inputmode="numeric"><span class="hint">공제 한도 600만원</span></label>
-      <label class="f"><span class="t">IRP(퇴직연금) 본인 납입액</span><input type="text" class="money" data-path="pension.irp" inputmode="numeric"><span class="hint">연금저축과 합쳐 900만원</span></label>
-      <label class="f"><span class="t">ISA 만기 연금계좌 전환액</span><input type="text" class="money" data-path="pension.isa" inputmode="numeric"><span class="hint">전환액의 10%(최대 300만원) 추가 공제</span></label>
+      <label class="f"><span class="t">연금저축 납입액</span><input type="text" class="money" data-path="pension.saving" inputmode="numeric"></label>
+      <label class="f"><span class="t">IRP(퇴직연금) 본인 납입액</span><input type="text" class="money" data-path="pension.irp" inputmode="numeric"></label>
+      <label class="f"><span class="t">ISA 만기 연금계좌 전환액</span><input type="text" class="money" data-path="pension.isa" inputmode="numeric"></label>
     </div>
   </div>
 
   <div class="card">
     <h2>보험료·의료비·교육비 <small>가족 몫은 부양가족 칸에</small></h2>
     <div class="grid">
-      <label class="f"><span class="t">보장성 보험료</span><input type="text" class="money" data-path="insuranceGeneral" inputmode="numeric"><span class="hint">본인·기본공제 가족이 피보험자. 100만원 한도 12%</span></label>
+      <label class="f"><span class="t">보장성 보험료</span><input type="text" class="money" data-path="insuranceGeneral" inputmode="numeric"><span class="hint">본인·기본공제 가족이 피보험자</span></label>
       <label class="f"><span class="t">장애인전용 보장성 보험료</span><input type="text" class="money" data-path="insuranceDisabled" inputmode="numeric"></label>
       <label class="f"><span class="t">본인 의료비</span><input type="text" class="money" data-path="selfMedical" inputmode="numeric"><span class="hint">실손보험금 받은 금액은 빼고. 산후조리원(출산 1회 200만원 한도), 안경(1인 50만원) 포함</span></label>
-      <label class="f"><span class="t">난임시술비</span><input type="text" class="money" data-path="infertility" inputmode="numeric"><span class="hint">30%</span></label>
-      <label class="f"><span class="t">미숙아·선천성이상아 의료비</span><input type="text" class="money" data-path="premature" inputmode="numeric"><span class="hint">20%</span></label>
-      <label class="f"><span class="t">본인 교육비</span><input type="text" class="money" data-path="selfEducation" inputmode="numeric"><span class="hint">대학원 포함, 한도 없음</span></label>
+      <label class="f"><span class="t">난임시술비</span><input type="text" class="money" data-path="infertility" inputmode="numeric"></label>
+      <label class="f"><span class="t">미숙아·선천성이상아 의료비</span><input type="text" class="money" data-path="premature" inputmode="numeric"></label>
+      <label class="f"><span class="t">본인 교육비</span><input type="text" class="money" data-path="selfEducation" inputmode="numeric"></label>
     </div>
   </div>
 
   <div class="card">
     <h2>주거</h2>
     <div class="grid">
-      <label class="f"><span class="t">2026년 낸 월세 합계</span><input type="text" class="money" data-path="rent.amount" inputmode="numeric"><span class="hint">총급여 8천만원 이하, 1,000만원 한도</span></label>
+      <label class="f"><span class="t">2026년 낸 월세 합계</span><input type="text" class="money" data-path="rent.amount" inputmode="numeric"></label>
       <label class="check" style="align-self:center"><input type="checkbox" data-path="rent.eligible"> 월세 공제 요건 충족 <span class="muted">(무주택 세대, 국민주택규모 또는 기준시가 4억원 이하, 계약서 주소로 전입)</span></label>
-      <label class="f"><span class="t">주택청약종합저축 납입액</span><input type="text" class="money" data-path="housing.subscription" inputmode="numeric"><span class="hint">총급여 7천만원 이하, 300만원 한도 40%</span></label>
+      <label class="f"><span class="t">주택청약종합저축 납입액</span><input type="text" class="money" data-path="housing.subscription" inputmode="numeric"></label>
       <label class="check" style="align-self:center"><input type="checkbox" data-path="housing.homelessHead"> 무주택 세대주(또는 그 배우자)</label>
-      <label class="f"><span class="t">전세자금대출 원리금 상환액</span><input type="text" class="money" data-path="housing.leaseRepay" inputmode="numeric"><span class="hint">주택임차차입금. 40%, 청약과 합쳐 400만원</span></label>
+      <label class="f"><span class="t">전세자금대출 원리금 상환액</span><input type="text" class="money" data-path="housing.leaseRepay" inputmode="numeric"><span class="hint">주택임차차입금</span></label>
       <label class="f"><span class="t">주택담보대출 이자 상환액</span><input type="text" class="money" data-path="housing.mortgageInterest" inputmode="numeric"><span class="hint">장기주택저당차입금</span></label>
       <label class="f"><span class="t">주택담보대출 이자 공제한도</span>
         <select data-path="housing.mortgageLimit">
@@ -173,7 +178,7 @@
   <div class="card">
     <h2>기부금</h2>
     <div class="grid">
-      <label class="f"><span class="t">고향사랑기부금</span><input type="text" class="money" data-path="donation.hometown" inputmode="numeric"><span class="hint">10만원까지 전액, 10만~20만원 40%</span></label>
+      <label class="f"><span class="t">고향사랑기부금</span><input type="text" class="money" data-path="donation.hometown" inputmode="numeric"></label>
       <label class="f"><span class="t">정치자금기부금</span><input type="text" class="money" data-path="donation.political" inputmode="numeric"></label>
       <label class="f"><span class="t">특례기부금</span><input type="text" class="money" data-path="donation.special" inputmode="numeric"><span class="hint">국가·지자체, 재난구호, 사회복지공동모금회 등</span></label>
       <label class="f"><span class="t">일반기부금 (종교단체 외)</span><input type="text" class="money" data-path="donation.general" inputmode="numeric"></label>
@@ -751,10 +756,165 @@
 
   function won(n) { return Math.round(n).toLocaleString('ko-KR') + '원'; }
 
+  /* ---------- 입력 칸별 공제 안내 (수치는 모두 TAX_RULES에서) ---------- */
+  // 1,234만원 / 1억 2,000만원 / 13.2만원 / 49,500원 형태
+  function man(n) {
+    n = Math.max(0, Math.round(n));
+    if (n < 100000) return n.toLocaleString('ko-KR') + '원';             // 10만원 미만은 원 단위 그대로
+    const m = Math.round(n / 1000) / 10;               // 만원 단위, 소수 1자리
+    const eok = Math.floor(m / 10000), rest = Math.round((m - eok * 10000) * 10) / 10;
+    return (eok ? eok + '억' + (rest ? ' ' : '') : '') + (rest ? rest.toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + '만' : '') + '원';
+  }
+  const ceilMan = n => Math.ceil(n / 10000) * 10000;
+  const pct = r => Math.round(r * 1000) / 10 + '%';
+
+  // 카드 사용액에 key 항목만 더 늘릴 때, test(결과)가 처음 참이 되는 추가액 (1만원 단위)
+  function extraSpendUntil(gross, card, kids, key, test, R) {
+    const at = x => { const c = Object.assign({}, card); c[key] = num(c[key]) + x; return cardDeduction(gross, c, kids, R); };
+    if (test(at(0))) return 0;
+    let lo = 0, hi = Math.ceil((gross + 2e9) / 10000);
+    if (!test(at(hi * 10000))) return null;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (test(at(mid * 10000))) hi = mid; else lo = mid + 1; }
+    return lo * 10000;
+  }
+
+  function cardTier(gross, kids, R) {
+    const t = R.card.tiers.find(x => gross <= x.maxGross);
+    const n = Math.min(kids, t.maxChildren);
+    return { t, kidsCounted: n, base: t.base + t.perChild * n, extraWith: (t.extraIncludesCulture && gross <= R.card.cultureMaxGross) ? '전통시장·대중교통·문화' : '전통시장·대중교통' };
+  }
+
+  function cardGuides(gross, kids, marginal, R) {
+    const C = R.card, known = gross > 0, k = cardTier(gross, kids, R);
+    const T = floor(gross * C.thresholdRate);
+    const tTxt = `총급여 ${pct(C.thresholdRate)}${known ? `(${man(T)})` : ''}`;
+    const fill = rate => known ? ` 이 칸으로만 쓴다면 ${man(ceilMan(T + k.base / rate))}을 쓸 때 기본한도 ${man(k.base)}이 꽉 차요.` : '';
+    const cultureOk = !known || gross <= C.cultureMaxGross;
+    const extraTxt = rate => `기본한도를 넘은 분은 ${k.extraWith} 합쳐 추가한도 ${man(k.t.extra)}까지 더 공제돼요 (이 칸만으로는 기본한도를 채운 뒤 ${man(ceilMan(k.t.extra / rate))}이면 꽉 참).`;
+    const taxTxt = known && marginal ? ` 한도를 다 채우면 지금 세율(${pct(marginal)} 구간)로 세금이 약 ${man((k.base + k.t.extra) * marginal * (1 + R.localTaxRate))} 줄어요.` : '';
+    return {
+      summary: `${tTxt}는 최대가 아니라 공제가 시작되는 문턱이에요. 아래 칸을 모두 합친 사용액이 이 문턱을 넘어야 넘는 분부터 공제되고, 문턱은 공제율이 낮은 신용카드부터 채운 걸로 계산해요. 공제 한도는 기본 ${man(k.base)}${k.kidsCounted ? `(자녀 ${k.kidsCounted}명 가산 포함)` : ''}에 ${k.extraWith} 추가 ${man(k.t.extra)}이에요.${taxTxt}`,
+      credit: `공제율 ${pct(C.rates.credit)} (가장 낮음). 총급여 ${pct(C.thresholdRate)} 문턱${known ? `(${man(T)})` : ''}을 채우는 데 먼저 쓰여요.${fill(C.rates.credit)}`,
+      debit: `공제율 ${pct(C.rates.debit)}, 신용카드의 ${C.rates.debit / C.rates.credit}배.${fill(C.rates.debit)}`,
+      culture: cultureOk ? `공제율 ${pct(C.rates.culture)}. 총급여 ${man(C.cultureMaxGross)} 이하만 해당. ${extraTxt(C.rates.culture)}`
+                         : `총급여 ${man(C.cultureMaxGross)} 초과라 이 금액은 신용카드(${pct(C.rates.credit)})로 계산돼요.`,
+      market: `공제율 ${pct(C.rates.market)}. ${extraTxt(C.rates.market)}`,
+      transit: `공제율 ${pct(C.rates.transit)}. ${extraTxt(C.rates.transit)}`,
+    };
+  }
+
+  function fieldGuides(state, R) {
+    R = R || TAX_RULES;
+    const couple = computeCouple(state, null, R);
+    const me = couple.me, G = me.gross, known = G > 0, EI = me.earnedIncome;
+    const L = 1 + R.localTaxRate;
+    const cut = cred => `세금 최대 ${man(cred * L)} 감소(지방소득세 포함).`;
+    const g = {};
+
+    const cg = cardGuides(G, me.childCardCount, me.marginal, R);
+    Object.keys(cg).forEach(k => { g['card.' + k] = cg[k]; });
+
+    // 연금계좌
+    const PN = R.pension;
+    const pr = known ? me.pensionRate : PN.rateLow;
+    const prTxt = known ? pct(pr) : `${pct(PN.rateLow)}(총급여 ${man(PN.lowGross)} 초과면 ${pct(PN.rateHigh)})`;
+    g['pension.saving'] = `${man(PN.savingLimit)}까지 반영, 세액공제 ${prTxt}. ${cut(PN.savingLimit * pr)}`;
+    g['pension.irp'] = `연금저축과 합쳐 ${man(PN.totalLimit)}까지 반영 (IRP만 넣으면 IRP로 ${man(PN.totalLimit)}). 세액공제 ${prTxt}. 다 채우면 ${cut(PN.totalLimit * pr)}`;
+    g['pension.isa'] = `전환액의 ${pct(PN.isaRate)}를 최대 ${man(PN.isaMax)}까지 더 반영해요 (${man(PN.isaMax / PN.isaRate)} 전환하면 꽉 참). ${cut(PN.isaMax * pr)}`;
+
+    // 보험료·의료비·교육비
+    const I = R.insurance, M = R.medical, ED = R.education;
+    g.insuranceGeneral = `연 ${man(I.generalLimit)}까지 반영, 세액공제 ${pct(I.generalRate)}. ${cut(I.generalLimit * I.generalRate)}`;
+    g.insuranceDisabled = `연 ${man(I.disabledLimit)}까지 반영, 세액공제 ${pct(I.disabledRate)}. ${cut(I.disabledLimit * I.disabledRate)}`;
+    const mTh = `총급여 ${pct(M.thresholdRate)}${known ? `(${man(G * M.thresholdRate)})` : ''}를 넘는 의료비부터`;
+    g.selfMedical = `${mTh} ${pct(M.rate)} 세액공제. 본인 의료비는 한도 없음.`;
+    g.infertility = `세액공제 ${pct(M.infertilityRate)}, 한도 없음. 총급여 ${pct(M.thresholdRate)} 문턱은 다른 의료비와 합쳐서 따져요.`;
+    g.premature = `세액공제 ${pct(M.prematureRate)}, 한도 없음. 총급여 ${pct(M.thresholdRate)} 문턱은 다른 의료비와 합쳐서 따져요.`;
+    g.selfEducation = `세액공제 ${pct(ED.rate)}, 한도 없음 (대학원 포함).`;
+
+    // 주거
+    const RT = R.rent, H = R.housing;
+    if (known && G > RT.maxGross) g['rent.amount'] = `총급여 ${man(RT.maxGross)} 초과라 월세 공제가 안 돼요.`;
+    else {
+      const rr = known ? (G <= RT.lowGross ? RT.rateLow : RT.rateHigh) : RT.rateLow;
+      const rrTxt = known ? pct(rr) : `${pct(RT.rateLow)}(총급여 ${man(RT.lowGross)} 초과면 ${pct(RT.rateHigh)})`;
+      g['rent.amount'] = `총급여 ${man(RT.maxGross)} 이하만. 연 ${man(RT.limit)}까지 반영, 세액공제 ${rrTxt}. ${cut(RT.limit * rr)} 아래 요건 체크가 있어야 공제돼요.`;
+    }
+    const approx = ded => known && me.marginal ? ` 지금 세율이면 세금 약 ${man(ded * me.marginal * L)} 감소.` : '';
+    const subMax = H.subscriptionLimit * H.rate;
+    g['housing.subscription'] = known && G > H.subscriptionMaxGross ? `총급여 ${man(H.subscriptionMaxGross)} 초과라 청약 공제가 안 돼요.`
+      : `무주택 세대주만. 연 ${man(H.subscriptionLimit)}까지 납입액의 ${pct(H.rate)} 소득공제(최대 ${man(subMax)}).${approx(subMax)}`;
+    g['housing.leaseRepay'] = `상환액의 ${pct(H.rate)} 소득공제. 청약 공제와 합쳐 ${man(H.leaseAndSubLimit)}까지라 상환액 ${man(H.leaseAndSubLimit / H.rate)}이면 꽉 차요.${approx(H.leaseAndSubLimit)}`;
+    const ml = num(state.housing && state.housing.mortgageLimit) || 6000000;
+    g['housing.mortgageInterest'] = `낸 이자 전액 소득공제. 아래에서 고른 한도(${man(ml)})까지이고, 전세대출·청약 공제와 합친 금액 기준이에요.${approx(ml)}`;
+
+    // 기부금
+    const D = R.donation, P = D.political, HT = D.hometown, GN = D.general;
+    const eiTxt = known ? `(${man(EI)})` : '';
+    const ratePair = `${pct(GN.rate1)} (특례·일반 합쳐 ${man(GN.upTo)} 넘는 분은 ${pct(GN.rate2)})`;
+    g['donation.hometown'] = `${man(HT.full)}까지는 낸 만큼 돌려받고(지방소득세 포함), ${man(HT.full)}~${man(HT.midUpTo)} 구간은 ${pct(HT.midRate)}(지방소득세 포함 ${pct(HT.midRate * L)}), 넘는 분은 ${pct(HT.rate)}. 연 ${man(HT.max)}까지.`;
+    g['donation.political'] = `${man(P.full)}까지는 낸 만큼 돌려받고, 넘는 분은 ${pct(P.rate1)} (${man(P.upTo)} 넘는 분은 ${pct(P.rate2)}). 근로소득금액${eiTxt}까지.`;
+    g['donation.special'] = `근로소득금액${eiTxt}까지 반영, 세액공제 ${ratePair}.`;
+    g['donation.general'] = `근로소득금액의 ${pct(GN.nonReligiousRatio)}${known ? `(${man(EI * GN.nonReligiousRatio)})` : ''}까지 반영, 세액공제 ${ratePair}.`;
+    g['donation.religious'] = `근로소득금액의 ${pct(GN.religiousRatio)}${known ? `(${man(EI * GN.religiousRatio)})` : ''}까지 반영(일반기부금과 합쳐 ${pct(GN.nonReligiousRatio)} 안에서), 세액공제 ${ratePair}.`;
+
+    // 부양가족별 의료비·교육비
+    (state.dependents || []).forEach((d, i) => {
+      const c = classifyDependent(d, R);
+      g[`dep.${i}.medical`] = `${c.medicalSpecial ? '이 가족은 한도 없음' : `일반 가족 의료비는 합쳐서 ${man(M.generalLimit)}까지`}. 공제받는 사람 총급여 ${pct(M.thresholdRate)}를 넘는 분부터 ${pct(M.rate)} 세액공제.`;
+      const type = d.eduType || 'none', lim = ED.limits[type];
+      g[`dep.${i}.education`] = type === 'none' ? '교육비 종류를 고르면 한도를 보여줘요.'
+        : !c.eduAllowed ? '기본공제 대상이 아니라 교육비 공제가 안 돼요 (대학생 교육비는 소득과 관계없이 돼요).'
+        : lim === Infinity ? `한도 없음, 세액공제 ${pct(ED.rate)}.`
+        : `1명당 ${man(lim)}까지 반영, 세액공제 ${pct(ED.rate)}. ${cut(lim * ED.rate)}`;
+    });
+
+    // 맞벌이 배우자 칸
+    if (couple.spouse) {
+      const sp = couple.spouse;
+      const sg = cardGuides(sp.gross, sp.childCardCount, sp.marginal, R);
+      g['spouse.credit'] = `배우자 기준: ${sg.credit}`;
+      g['spouse.debit'] = `배우자 기준: ${sg.debit}`;
+      g['spouse.pension'] = `합쳐 ${man(PN.totalLimit)}까지(연금저축은 ${man(PN.savingLimit)}까지) 반영, 세액공제 ${pct(sp.pensionRate)}. 다 채우면 ${cut(PN.totalLimit * sp.pensionRate)}`;
+    }
+    return g;
+  }
+
+  /* ---------- 카드 쓰는 순서 (현재 입력 기준 금액) ---------- */
+  function cardPlan(state, R) {
+    R = R || TAX_RULES;
+    const me = computeCouple(state, null, R).me;
+    if (!(me.gross > 0)) return [];
+    const C = R.card, c = me.card, kids = me.childCardCount, card = state.card || {};
+    const L = 1 + R.localTaxRate, mr = me.marginal;
+    const per = rate => man(1000000 * rate * mr * L);
+    const out = [];
+    out.push(c.shortfall > 0
+      ? `1단계 문턱 채우기: 총급여 ${pct(C.thresholdRate)}인 ${man(c.threshold)}까지는 어떤 카드로 써도 공제가 0원이에요. 지금 ${man(c.total)} 써서 ${man(c.shortfall)} 남았으니, 이만큼은 포인트·할인 혜택이 큰 신용카드로 쓰는 게 유리해요.`
+      : `1단계 문턱 채우기: 총급여 ${pct(C.thresholdRate)}인 ${man(c.threshold)}을 이미 넘었어요 (지금 ${man(c.total)}).`);
+    if (c.baseDed < c.baseLimit) {
+      const debit = extraSpendUntil(me.gross, card, kids, 'debit', r => r.baseDed >= r.baseLimit, R);
+      const credit = extraSpendUntil(me.gross, card, kids, 'credit', r => r.baseDed >= r.baseLimit, R);
+      out.push(`2단계 기본한도 채우기: 문턱을 넘는 분부터는 체크카드·현금영수증(${pct(C.rates.debit)})이 신용카드(${pct(C.rates.credit)})보다 공제가 ${C.rates.debit / C.rates.credit}배예요. 기본한도 ${man(c.baseLimit)} 중 ${man(c.baseLimit - c.baseDed)} 남았고, 체크카드로 ${man(debit)} 더 쓰면 꽉 차요 (신용카드면 ${man(credit)}).${mr ? ` 지금 세율이면 100만원당 체크카드는 세금 약 ${per(C.rates.debit)}, 신용카드는 ${per(C.rates.credit)} 줄어요.` : ''}`);
+    } else {
+      out.push(`2단계 기본한도 채우기: 기본한도 ${man(c.baseLimit)}을 다 채웠어요. 일반 결제는 더 써도 공제가 늘지 않아요.`);
+    }
+    const k = cardTier(me.gross, kids, R);
+    if (c.extraDed < c.extraLimit) {
+      const total = c.baseLimit + c.extraLimit;
+      const market = extraSpendUntil(me.gross, card, kids, 'market', r => r.deduction >= total, R);
+      out.push(`3단계 추가한도: 기본한도를 넘은 분은 ${k.extraWith} 사용분만 추가한도 ${man(c.extraLimit)}까지 더 공제돼요 (지금 ${man(c.extraDed)} 반영).${market !== null ? ` 지금부터 전통시장·대중교통으로만 쓴다면 ${man(market)} 더 쓰면 추가한도까지 꽉 차요.` : ''}`);
+    } else {
+      out.push(`3단계 추가한도: 추가한도 ${man(c.extraLimit)}도 다 채웠어요. 카드를 더 써도 공제는 늘지 않아요.`);
+    }
+    return out;
+  }
+
   root.TaxEngine = {
     TAX_RULES, earnedIncomeDeduction, progressiveTax, earnedIncomeCredit, estimateSocial,
     classifyDependent, cardDeduction, medicalCredit, donationCredits, housingDeduction,
     computePerson, computeCouple, buildPeople, bestAssignment, suggestions, won,
+    man, fieldGuides, cardGuides, cardPlan, extraSpendUntil,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -939,6 +1099,7 @@
     }).join('') || '<p class="muted" style="margin:0">부양가족이 없으면 비워두세요.</p>';
     box.querySelectorAll('.money').forEach(updateHint);
     renderBadges();
+    renderGuides();
   }
 
   function renderBadges() {
@@ -963,8 +1124,23 @@
     });
   }
 
+  /* ---------- 칸별 공제 안내 (엔진의 fieldGuides가 문구를 만든다) ---------- */
+  function renderGuides() {
+    const g = E.fieldGuides(state, E.TAX_RULES);
+    document.querySelectorAll('#form [data-path], #form [data-dep-field]').forEach(el => {
+      const key = el.dataset.path || `dep.${el.dataset.depIndex}.${el.dataset.depField}`;
+      const label = el.closest('label.f');
+      if (!label) return;
+      let cap = label.querySelector(':scope > .cap');
+      if (!g[key]) { if (cap) cap.remove(); return; }
+      if (!cap) { cap = document.createElement('span'); cap.className = 'cap'; label.appendChild(cap); }
+      cap.textContent = g[key];
+    });
+    document.querySelectorAll('#form [data-cap]').forEach(el => { el.textContent = g[el.dataset.cap] || ''; });
+  }
+
   /* ---------- 결과 ---------- */
-  function changed() { save(); renderResult(); }
+  function changed() { save(); renderGuides(); renderResult(); }
 
   function row(label, v, cls) { return `<tr class="${cls || ''}"><td>${label}</td><td class="v">${v}</td></tr>`; }
 
@@ -1025,6 +1201,8 @@
         ${row('추가공제 (한도 ' + won(c.extraLimit) + ')', won(c.extraDed), 'sub')}
         ${row('카드 소득공제', won(c.deduction), 'sum')}
       </table>
+      <h2 style="margin-top:14px">카드 쓰는 순서</h2>
+      <ol class="plan">${E.cardPlan(state, R).map(t => `<li>${t}</li>`).join('')}</ol>
     </div>`;
 
     if (couple.spouse) {
@@ -1060,6 +1238,7 @@
 
   syncStaticInputs();
   renderDeps();
+  renderGuides();
   renderResult();
 })();
 </script>

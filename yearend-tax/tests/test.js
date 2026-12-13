@@ -96,4 +96,23 @@ eq('한부모 미체크면 없음', E.computePerson({ gross: 40e6, self: {}, dep
 eq('한부모 체크', E.computePerson({ gross: 40e6, self: { singleParent: true }, dependents: [{ relation: 'child', birthYear: 2012 }] }, R).personal.total, 4000000);
 eq('부녀자', E.computePerson({ gross: 40e6, self: { female: true, hasSpouse: true } }, R).personal.total, 2000000);
 eq('부녀자 소득초과', E.computePerson({ gross: 50e6, self: { female: true, hasSpouse: true } }, R).personal.total, 1500000);
+
+// 칸별 공제 안내 (fieldGuides / cardPlan)
+eq('man 만원', E.man(39166667), '3,916.7만원'); eq('man 억', E.man(120000000), '1억 2,000만원'); eq('man 소액', E.man(49500), '49,500원');
+const GS = { gross: 50e6, self: {}, dependents: [{ relation: 'child', birthYear: 2015 }, { relation: 'child', birthYear: 2020 }],
+  card: { credit: 15e6, debit: 5e6, culture: 3e5, market: 5e5, transit: 7e5 }, pension: {}, housing: {}, donation: {}, rent: {}, spouse: {} };
+const GG = E.fieldGuides(GS, R);
+eq('guide 문턱 금액', GG['card.summary'].includes('총급여 25%(1,250만원)는 최대가 아니라'), true);
+eq('guide 자녀 가산 한도', GG['card.summary'].includes('기본 400만원(자녀 2명 가산 포함)'), true);
+eq('guide 신용카드 꽉 참', GG['card.credit'].includes('3,917만원을 쓸 때 기본한도 400만원'), true);   // 1,250 + 400/0.15
+eq('guide 체크카드 꽉 참', GG['card.debit'].includes('2,584만원을 쓸 때'), true);                     // 1,250 + 400/0.3
+eq('guide 연금저축', GG['pension.saving'], '600만원까지 반영, 세액공제 15%. 세금 최대 99만원 감소(지방소득세 포함).');
+eq('guide 9천 월세 불가', E.fieldGuides(Object.assign({}, GS, { gross: 90e6 }), R)['rent.amount'].includes('초과라'), true);
+// cardPlan 금액이 실제 엔진 계산과 맞는지: 안내한 만큼 체크카드를 더 쓰면 기본한도가 꽉 찬다
+const gKids = E.computePerson(GS, R).childCardCount;
+const need = E.extraSpendUntil(50e6, GS.card, gKids, 'debit', r => r.baseDed >= r.baseLimit, R);
+eq('plan 체크 추가액', need, 5190000);
+eq('plan 추가 후 꽉 참', E.cardDeduction(50e6, Object.assign({}, GS.card, { debit: GS.card.debit + need }), gKids, R).baseDed, 4000000);
+eq('plan 1만원 덜 쓰면 미달', E.cardDeduction(50e6, Object.assign({}, GS.card, { debit: GS.card.debit + need - 10000 }), gKids, R).baseDed < 4000000, true);
+eq('plan 3단계', E.cardPlan(GS, R)[2].includes('1,139만원 더 쓰면'), true);
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');

@@ -620,7 +620,7 @@ function applyStale() {
   if (stale.main) msg.push(`QQQ·TQQQ 가격이 ${stale.main} 종가 이후 갱신되지 않았습니다. TQQQ 신호판과 아이 계좌 신호로 매매하지 마세요.`);
   if (stale.sox) msg.push(`필반(SOXX) 가격이 ${stale.sox} 종가 이후 갱신되지 않았습니다. IRP 신호로 매매하지 마세요.`);
   $('stale').hidden = !msg.length;
-  $('stale').textContent = msg.length ? `${msg.join(' ')} 보통 다음 자동 갱신(한국 아침 7시 40분·9시 40분)에 복구됩니다.` : '';
+  $('stale').textContent = msg.length ? `${msg.join(' ')} 보통 다음 자동 갱신(한국 아침 7시 40분부터 저녁 7시 40분까지 여러 번)에 복구됩니다.` : '';
   const hold = (todoId, btnIds) => {
     $(todoId).textContent = '가격 갱신이 멈춰 매매 보류. 위 안내를 보세요.';
     $(todoId).classList.add('act');

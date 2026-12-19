@@ -44,5 +44,39 @@ class Btc(unittest.TestCase):
         self.assertEqual(U.stale_groups(old, "2026-12-05"), {"btc": "2026-12-02"})   # 12/3·12/4 이틀 빠짐
 
 
+
+class FillLagging(unittest.TestCase):
+    """2026-12-17: 야후가 SGOV만 하루 늦게 줘서 QQQ·TQQQ 새 종가까지 버려졌던 일"""
+    G = U.GROUPS["main"]
+
+    def prices(self, sgov_last):
+        days = ["2026-12-15", "2026-12-16", "2026-12-17"]
+        sgov = [[d, 100.0 + i] for i, d in enumerate(days) if d <= sgov_last]
+        return {"QQQ": [[d, 500.0] for d in days], "TQQQ": [[d, 50.0] for d in days], "SGOV": sgov}
+
+    def test_sgov_one_day_late_is_filled(self):
+        out, filled = U.fill_lagging(self.G, self.prices("2026-12-16"))
+        self.assertEqual(out["SGOV"][-1], ["2026-12-17", 101.0])
+        self.assertEqual(filled, ["SGOV 2026-12-17~2026-12-17"])
+        self.assertEqual(U.valid({**self.G, "min_rows": {}}, out), (True, ""))
+
+    def test_same_day_untouched(self):
+        p = self.prices("2026-12-17")
+        self.assertEqual(U.fill_lagging(self.G, p), (p, []))
+
+    def test_too_late_not_filled(self):
+        p = self.prices("2026-12-15")
+        p["SGOV"] = p["SGOV"][:0] + [["2026-12-12", 99.0]]   # 3거래일 늦음 → 채우지 않고 불일치로 거른다
+        out, filled = U.fill_lagging(self.G, p)
+        self.assertEqual(filled, [])
+        self.assertFalse(U.valid({**self.G, "min_rows": {}}, out)[0])
+
+    def test_qqq_tqqq_mismatch_still_rejected(self):
+        p = self.prices("2026-12-17")
+        p["TQQQ"] = p["TQQQ"][:-1]
+        out, _ = U.fill_lagging(self.G, p)
+        self.assertFalse(U.valid({**self.G, "min_rows": {}}, out)[0])
+
+
 if __name__ == "__main__":
     unittest.main()

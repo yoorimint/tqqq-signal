@@ -30,6 +30,7 @@ GROUPS = {
         "github": {t: f"https://raw.githubusercontent.com/culolom/culolom-backtest/HEAD/data/{t}.csv" for t in ("QQQ", "TQQQ", "SGOV")},
         "github_name": "github.com/culolom/culolom-backtest (수정 종가)",
         "min_rows": {"QQQ": 6000},       # 1999년부터면 약 7,000거래일
+        "fill": {"SGOV": 2},             # 현금(SGOV)만 출처에 늦게 올라오면 직전 값으로 최대 2거래일 채운다
     },
     "sox": {
         "tickers": {"SOXX": "2024-01-01"},
@@ -109,6 +110,26 @@ def from_github(group):
     return out, group["github_name"]
 
 
+def fill_lagging(group, prices):
+    """'fill' 종목(SGOV)이 나머지 종목보다 늦게 올라왔으면 그 날짜들을 직전 값으로 채운다.
+    2026-12-17: 야후가 SGOV만 하루 늦게 줘서 QQQ·TQQQ 새 종가까지 버려진 일을 막는다.
+    SGOV는 하루 0.01%쯤만 움직이고, 다음에 새 날짜를 받으면 출처의 실제 값으로 통째로 바뀐다.
+    반환: (가격, 채운 종목 목록)"""
+    fill = group.get("fill", {})
+    others = [t for t in group["tickers"] if t not in fill]
+    if not fill or any(not prices.get(t) for t in group["tickers"]):
+        return prices, []
+    lead = max(others, key=lambda t: prices[t][-1][0])
+    out, filled = dict(prices), []
+    for t, limit in fill.items():
+        last_day, last_close = prices[t][-1]
+        later = [d for d, _ in prices[lead] if d > last_day]
+        if 0 < len(later) <= limit:
+            out[t] = prices[t] + [[d, last_close] for d in later]
+            filled.append(f"{t} {later[0]}~{later[-1]}")
+    return out, filled
+
+
 def valid(group, prices):
     for t in group["tickers"]:
         if not prices.get(t):
@@ -130,6 +151,9 @@ def freshest(name, group):
         except Exception as exc:  # 네트워크·형식 오류는 다른 출처로 대신한다
             print(f"[{name}] 참고: {fetch.__name__}: {exc}")
             continue
+        prices, filled = fill_lagging(group, prices)
+        if filled:
+            print(f"[{name}] 참고: {fetch.__name__}: 늦게 올라온 종목을 직전 값으로 채움: {', '.join(filled)}")
         ok, why = valid(group, prices)
         if not ok:
             print(f"[{name}] 참고: {fetch.__name__}: {why}")
